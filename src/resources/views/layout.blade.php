@@ -1,0 +1,130 @@
+@extends (config('dcs.messenger.layout'))
+
+@section('module-css')
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link href="/vendor/messenger/assets/css/my_style.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+@endsection
+
+
+@section('module-js')
+    <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.15.0/dist/echo.iife.js"></script>
+    <script src="/vendor/dcs/messenger/js/app.js"></script>
+    <script>
+        Pusher.logToConsole = true;
+
+        window.Echo.connector.pusher.connection.bind('state_change', function(states) {
+            console.log('🔄 Pusher connection state changed from', states.previous, 'to', states.current);
+        });
+
+        window.Echo.connector.pusher.connection.bind('error', function(err) {
+            console.error('❌ Pusher connection error:', err);
+        });
+
+        window.Echo.connector.pusher.connection.bind('connected', function() {
+            console.log('✅ Pusher connected successfully!');
+        });
+
+        window.Echo.connector.pusher.connection.bind('disconnected', function() {
+            console.log('🔌 Pusher disconnected');
+        });
+
+        console.log('📊 Echo loaded:', typeof window.Echo !== 'undefined');
+        console.log('📊 Pusher loaded:', typeof window.Pusher !== 'undefined');
+    </script>
+    <script>
+        let isReceiverOnline = false;
+        let message_attente = [];
+
+        function handlePendingMessages() {
+
+            message_attente.forEach(msg => {
+                console.log('Handling pending message:');
+                if ({{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
+                    markMessageAsSeen(msg.id);
+                    console.log('Marked message as seen:', msg.id);
+                } else {
+                    markMessageAsDelivered(msg.id);
+                    console.log('Marked message as delivered:', msg.id);
+                }
+
+            });
+
+            message_attente = [];
+        }
+
+
+        function markMessageAsDelivered(messageId) {
+            axios.post('/msg/mark-delivered', {
+                message_id: messageId
+            });
+        }
+
+        function markMessageAsSeen(messageId) {
+            axios.post('/msg/mark-seen', {
+                message_id: messageId
+            });
+        }
+
+
+        window.Echo.join('chat.' + conversationId)
+            .here((users) => {
+                isReceiverOnline = users.some(user => user.id === receiverId);
+                console.log('Receiver online:', isReceiverOnline);
+
+            })
+            .joining((user) => {
+                if (user.id === receiverId) {
+                    isReceiverOnline = true;
+                    console.log('Receiver joined');
+                    handlePendingMessages()
+                }
+            })
+            .leaving((user) => {
+                if (user.id === receiverId) {
+                    isReceiverOnline = false;
+                    console.log('Receiver left');
+                }
+            });
+
+        window.Echo.private('chat.' + conversationId)
+            .listen('.message.new', (e) => {
+                console.log('📩 New message :');
+                renderMessage(e);
+                offset++;
+                scrollToBottom();
+
+                const msg = e;
+
+                if (isReceiverOnline && {{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
+                    markMessageAsSeen(msg.id);
+                } else if (isReceiverOnline) {
+                    markMessageAsDelivered(msg.id);
+                }
+                else {
+                    message_attente.push(msg);
+                    console.log('Receiver offline, message added to pending:', msg.id);
+                }
+            });
+
+
+        window.Echo.private('chat.' + conversationId)
+            .listen('.message.delivered', (e) => {
+                console.log('✅ Delivered message event received:', e.delivered_at);
+                renderMessage(e);
+                offset++;
+                scrollToBottom();
+            });
+
+        window.Echo.private('chat.' + conversationId)
+            .listen('.message.seen', (e) => {
+                console.log('👁️ Message seen event received:', e.seen);
+
+                renderMessage(e);
+                offset++;
+                scrollToBottom();
+            });
+    </script>
+@endsection

@@ -1,0 +1,594 @@
+@extends('messenger::layout')
+@section('page-title')
+    Conversation {{ $conversation->id ?? 'N/A' }}
+@endsection
+@section('page-content')
+
+    <div class="container">
+        @php
+            $otherUser = Auth::id() === $conversation->sender_id ? $conversation->receiver : $conversation->sender;
+        @endphp
+
+        <h3 class="mb-4">
+            {{ trans('messenger::text.conversation_with', ['name' => $otherUser->name]) }}
+        </h3>
+
+        @php $authUser = auth()->user(); @endphp
+
+        <!-- Chat Box -->
+        <div class="card shadow-sm mb-3">
+            <div class="card-body chat-container overflow-auto" id="chatBox" style="max-height: 500px;">
+                <div id="messagesContainer">
+                    @foreach ($messages as $msg)
+                        @php $isMine = $authUser->id === $msg->from; @endphp
+                        <div class="d-flex {{ $isMine ? 'justify-content-end' : 'justify-content-start' }} mb-3"
+                            id="msg-{{ $msg->id }}">
+                            <div class="{{ $isMine ? 'text-end' : 'text-start' }}">
+                                {{-- User Avatar (for receiver messages) --}}
+                                @if (!$isMine)
+                                    <div class="mb-1">
+                                        <img src="/assets/images/dcs.jfif" alt="User" class="rounded-circle me-2"
+                                            style="width: 40px; height: 40px; object-fit: cover;">
+                                    </div>
+                                @endif
+
+                                {{-- Message Text Bubble --}}
+                                @if ($msg->message)
+                                    <div class="message-bubble {{ $isMine ? 'message-sender' : 'message-receiver' }}">
+                                        {{ $msg->message }}
+                                    </div>
+                                @endif
+
+                                {{-- Attached Files --}}
+                                @foreach ($msg->files as $file)
+                                    @php
+                                        $mime =
+                                            $file->file_mime ??
+                                            (file_exists(storage_path('app/public/' . $file->file_location))
+                                                ? File::mimeType(storage_path('app/public/' . $file->file_location))
+                                                : 'application/octet-stream');
+                                        $fileUrl = asset('storage/' . $file->file_location);
+                                        $fileName = $file->file_name;
+                                        $fileSizeKb = number_format($file->file_Size / 1024, 1);
+                                        $ext = strtoupper(pathinfo($fileName, PATHINFO_EXTENSION));
+                                        $audioClass = $isMine ? 'audio-sender' : 'audio-receiver';
+                                    @endphp
+                                    {{-- Check if it's an audio file: show in separate voice message container --}}
+
+                                    @if (Str::startsWith($mime, 'audio/') || Str::startsWith($mime, 'video/'))
+                                        <div class="text-center mb-2">
+                                            <audio controls class="custom-audio {{ $audioClass }}" preload="metadata">
+                                                <source src="{{ $fileUrl }}" type="{{ $mime }}">
+                                                Your browser does not support the audio element.
+                                            </audio>
+                                            <div class="small text-truncate" style="visibility: hidden;">
+                                                {{ basename($fileUrl) }}</div>
+                                        </div>
+                                    @else
+                                        <div
+                                            class="message-bubble {{ $isMine ? 'message-sender' : 'message-receiver' }} mt-2">
+                                            @if (Str::startsWith($mime, 'image/'))
+                                                <a href="{{ $fileUrl }}" target="_blank">
+                                                    <img src="{{ $fileUrl }}" alt="{{ $file->file_name }}"
+                                                        class="img-fluid rounded"
+                                                        style="max-width: 200px; max-height: 200px;">
+                                                </a>
+                                            @elseif ($mime === 'application/pdf')
+                                                <div class="text-start">
+                                                    <div><strong><a href="{{ $fileUrl }}"
+                                                                target="_blank">{{ $fileName }}</a></strong></div>
+                                                    <small>{{ $fileSizeKb }} KB • {{ $ext }}</small>
+                                                </div>
+                                            @else
+                                                <div class="text-start">
+                                                    <div><strong><a href="{{ $fileUrl }}"
+                                                                target="_blank">{{ $fileName }}</a></strong></div>
+                                                    <small>{{ $fileSizeKb }} KB • {{ $ext }}</small>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    @endif
+                                @endforeach
+
+                                {{-- Message Time and Status Icon --}}
+                                <div
+                                    class="message-time mt-1 d-flex align-items-center {{ $isMine ? 'justify-content-end' : 'justify-content-start' }}">
+                                    <span>{{ $msg->created_at->format('d M, h:i A') }}</span>
+                                    {{-- Status Icon for sent messages --}}
+                                    @if ($isMine && $msg->status_icon)
+                                        @php
+                                            $titleText = '';
+                                            if ($msg->status_icon === 'fa-check-double') {
+                                                $titleText =
+                                                    $msg->seen && config('dcs.messenger.use_seen')
+                                                        ? trans('messenger::text.status_message.seen')
+                                                        : trans('messenger::text.status_message.delivered');
+                                            } else {
+                                                $titleText = trans('messenger::text.status_message.sent');
+                                            }
+                                        @endphp
+                                        <div class="message-status ms-2" data-id="{{ $msg->id }}">
+                                            <i class="fa {{ $msg->status_icon }} {{ $msg->status_color }}"
+                                                title="{{ $titleText }}"></i>
+                                        </div>
+                                    @endif
+
+                                </div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+
+        <!-- Message Form -->
+        @if (in_array($authUser->id, [$conversation->sender_sys_user_id, $conversation->receiver_sys_user_id]))
+            <form id="replyForm" enctype="multipart/form-data">
+                <input type="hidden" name="msg_conversation_id" value="{{ $conversation->id }}">
+                <div id="filePreview" class="mt-3" d-flex flex-wrap gap-3></div>
+                <div class="input-group mb-3 align-items-center">
+                    <input type="text" name="message" id="messageInput" class="form-control"
+                        placeholder="{{ trans('messenger::text.include_message') }}">
+
+                    <!-- File Attach Button -->
+                    <button type="button" class="btn btn-success position-relative" id="triggerFilePopup"
+                        title="{{ trans('messenger::text.Files') }}">
+                        <i class="fa-solid fa-paperclip"></i>
+                    </button>
+
+                    <!-- Hidden File Input -->
+                    <input type="file" id="fileInput" name="files[]" class="d-none" multiple>
+                    <!-- File Type Popup -->
+                    <div id="fileTypePopup" class="popup d-none position-absolute bg-white border p-3 shadow rounded"
+                        style="z-index:9999; width: 260px; bottom: 100%; left: 90%; transform: translateX(-50%); margin-bottom: 10px;">
+                        <div class="d-flex flex-column">
+                            @foreach ($MimesFromDB as $fileType)
+                                <div class="d-flex align-items-center mb-2">
+                                    <i class="{{ $fileType->icon }} file-icon btn btn-success me-2"
+                                        data-mimes="{{ $fileType->mimes }}" style="font-size: 1.5rem; cursor: pointer;"
+                                        title="{{ $fileType->Libelle }}"></i>
+                                    <span class="small">{{ $fileType->Libelle }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                    <!-- Audio Buttons -->
+                    <button type="button" class="btn btn-success" id="startRecording"
+                        title="{{ trans('messenger::text.Audio-recordings') }}">
+                        <i class="bi bi-mic-fill"></i>
+                    </button>
+                    <button type="button" class="btn btn-danger d-none" id="stopRecording"
+                        title="{{ trans('messenger::text.Audio-stop') }}">
+                        <i class="bi bi-pause-fill"></i>
+                    </button>
+                    <!-- Send Button -->
+                    <button type="submit" class="btn btn-success" id="sendButton"
+                        title="{{ trans('messenger::text.send') }}">
+                        <i class="bi bi-send-fill"></i>
+                    </button>
+
+
+                </div>
+
+                <!-- Audio Preview -->
+                <div id="audioPreviewContainer" class="mb-2 d-none">
+                    <audio id="audioPreview" controls class="w-100"></audio>
+                </div>
+            </form>
+        @else
+            <div class="alert alert-warning">{{ trans('messenger::text.Unauthorized') }}</div>
+        @endif
+
+
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+    <script>
+        const conversationId = {{ $conversation->id }};
+        const receiverId =
+            {{ auth()->id() === $conversation->sender_sys_user_id ? $conversation->receiver_sys_user_id : $conversation->sender_sys_user_id }};
+        let authUserId = {{ auth()->id() }};
+        let offset = {{ $messages->count() }};
+        let isLoading = false;
+        let selectedFiles = [];
+        let mediaRecorder, audioChunks = [];
+        const $chatBox = $('#chatBox');
+        const $messagesContainer = $('#messagesContainer');
+        const $replyForm = $('#replyForm');
+        const $messageInput = $('#messageInput');
+        const $fileInput = $('#fileInput');
+
+        function basename(path) {
+            return path.split('/').pop();
+        }
+
+        function scrollToBottom() {
+            $chatBox.scrollTop($chatBox[0].scrollHeight);
+        }
+
+        function renderMessage(msg, prepend = false) {
+            // Prevent re-rendering an existing message unless explicitly prepending
+            if ($(`#msg-${msg.id}`).length && !prepend) {
+                const $status = $(`#msg-${msg.id} .message-status i`);
+
+                if (msg.seen && {{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
+                    $status.removeClass().addClass('fa fa-check-double text-primary').attr('title', 'Seen');
+                } else if (msg.delivered_at) {
+                    $status.removeClass().addClass('fa fa-check-double text-secondary').attr('title', 'Delivered');
+                } else {
+                    $status.removeClass().addClass('fa fa-check text-muted').attr('title', 'Sent');
+                }
+
+                return;
+            }
+
+            const isMine = msg.from === authUserId;
+            const justifyClass = isMine ? 'justify-content-end' : 'justify-content-start';
+            const textAlignClass = isMine ? 'text-end' : 'text-start';
+            const bubbleClass = isMine ? 'message-bubble message-sender' : 'message-bubble message-receiver';
+            const audioClass = isMine ? 'custom-audio audio-sender' : 'custom-audio audio-receiver';
+
+            let filesHtml = '';
+            (msg.files || []).forEach(file => {
+                const mime = file.file_mime || file.type || '';
+                const fileUrl = file.file_url || (file.file_location ? `/storage/${file.file_location}` : '#');
+                const fileName = file.file_name || 'Unnamed File';
+                const fileSize = file.file_size;
+                const ext = file.file_name ? file.file_name.split('.').pop().toLowerCase() : '';
+
+                const isImage = mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'].includes(
+                    ext);
+                const isPDF = mime === 'application/pdf' || ext === 'pdf';
+                const isAudio = mime.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'webm', 'm4a'].includes(ext);
+                let fileItemHtml = '';
+
+                if (isImage) {
+                    fileItemHtml = `
+            <div class="${bubbleClass}">
+                <a href="${fileUrl}" target="_blank">
+                    <img src="${fileUrl}" alt="${fileName}" class="img-fluid rounded" style="max-width: 200px; max-height: 200px;">
+                </a>
+            </div>`;
+                } else if (isAudio) {
+                    fileItemHtml = `
+            <div class="text-center mb-2">
+        <audio controls class="custom-audio ${audioClass}" preload="metadata">
+            <source src="${fileUrl}" type="${mime}">
+            Your browser does not support the audio element.
+        </audio>
+        <div class="small text-truncate" style="visibility: hidden;">
+            ${basename(fileUrl)}
+        </div>
+    </div>
+`;
+                } else if (isPDF) {
+                    fileItemHtml = `
+        <div class="${bubbleClass}">
+            <a href="${fileUrl}" target="_blank" class="d-flex align-items-center gap-2 text-decoration-none">
+                <i class="fa-solid fa-file-pdf fa-lg text-danger"></i>
+                <div class="text-start">
+                    <div><strong>${fileName}</strong></div>
+                    <small>${(fileSize / 1024).toFixed(1)} KB • ${ext.toUpperCase()}</small>
+                </div>
+            </a>
+        </div>`;
+                } else {
+                    fileItemHtml = `
+        <div class="${bubbleClass}">
+            <a href="${fileUrl}" target="_blank" class="d-flex align-items-center gap-2 text-decoration-none">
+                <i class="fa-solid fa-file fa-lg text-secondary"></i>
+                <div class="text-start">
+                    <div><strong>${fileName}</strong></div>
+                    <small>${(fileSize / 1024).toFixed(1)} KB • ${ext.toUpperCase()}</small>
+                </div>
+            </a>
+        </div>`;
+                }
+
+
+                filesHtml += `<div class="file-attachment mt-2 ${textAlignClass}">${fileItemHtml}</div>`;
+            });
+
+            const useSeen = {{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }};
+            let statusIconHtml = '';
+            if (isMine) {
+                let titleText;
+                let iconClass = 'fa-check';
+                let colorClass = 'text-muted';
+
+                if (msg.seen) {
+                    iconClass = 'fa-check-double';
+                    colorClass = useSeen ? 'text-primary' : 'text-secondary';
+                    titleText = '{{ __('messenger::text.status_message.seen') }}';
+                } else if (msg.delivered_at) {
+                    iconClass = 'fa-check-double';
+                    colorClass = 'text-secondary';
+                    titleText = '{{ __('messenger::text.status_message.received') }}';
+                } else {
+                    titleText = '{{ __('messenger::text.status_message.sent') }}';
+                }
+
+                statusIconHtml = `<div class="message-status ms-2" data-id="${msg.id}">
+            <i class="fa ${iconClass} ${colorClass}" title="${titleText}"></i>
+        </div>`;
+            }
+
+            const html = `
+        <div class="d-flex ${justifyClass} mb-3" id="msg-${msg.id}">
+            <div class="${textAlignClass}">
+                ${!isMine ? `<div class="mb-1">
+                                                                                                                                                                                                                    <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
+                                                                                                                                                                                                                </div>` : ''}
+
+                ${msg.message ? `<div class="${bubbleClass}">${msg.message}</div>` : ''}
+                ${filesHtml}
+                <div class="message-time mt-1 d-flex align-items-center ${isMine ? 'justify-content-end' : 'justify-content-start'}">
+                    <span>${new Date(msg.created_at).toLocaleString()}</span>
+                    ${statusIconHtml}
+                </div>
+            </div>
+        </div>`;
+
+            if (prepend) {
+                $messagesContainer.prepend(html);
+            } else {
+                $messagesContainer.append(html);
+            }
+
+
+        }
+
+
+        $('#triggerFilePopup').on('click', () => {
+            $('#fileTypePopup').toggleClass('d-none');
+        });
+
+        $('.file-icon').on('click', function() {
+            $fileInput.attr('accept', $(this).data('mimes'));
+            $('#fileTypePopup').addClass('d-none');
+            $fileInput.click();
+        });
+
+        $(document).on('click', function(e) {
+            const $popup = $('#fileTypePopup');
+            if (
+                !$popup.is(e.target) &&
+                !$popup.has(e.target).length &&
+                !$('#triggerFilePopup').is(e.target)
+            ) {
+                $popup.addClass('d-none');
+            }
+        });
+
+        // --- File Input & Preview ---
+        $fileInput.on('change', function() {
+            selectedFiles = Array.from(this.files);
+            updateFilePreview();
+        });
+
+        function updateFilePreview() {
+            const $preview = $('#filePreview');
+            $preview.empty();
+
+            if (!selectedFiles.length) return;
+
+            selectedFiles.forEach((file, index) => {
+                const $wrapper = $('<div>').addClass('p-2 border rounded text-center position-relative')
+                    .css({
+                        maxWidth: '150px',
+                        wordBreak: 'break-word'
+                    });
+
+                const $removeBtn = $('<button type="button">&times;</button>')
+                    .addClass('btn btn-sm btn-danger position-absolute top-0 end-0 m-1')
+                    .attr('title', '{{ __('messenger::text.cancel') }}')
+                    .on('click', () => {
+                        selectedFiles.splice(index, 1);
+                        updateFilePreview();
+                    });
+
+                $wrapper.append($removeBtn);
+
+                const reader = new FileReader();
+                const fileType = file.type;
+
+                reader.onload = e => {
+                    if (fileType.startsWith('image/')) {
+                        $wrapper.append(
+                            `<img src="${e.target.result}" class="img-fluid rounded mb-1" style="max-height:100px;">`
+                        );
+                    } else if (fileType.startsWith('audio/')) {
+                        $wrapper.append(
+                            `<audio controls class="w-100 mb-1"><source src="${e.target.result}" type="${fileType}"></audio>`
+                        );
+                    } else {
+                        $wrapper.append(
+                            `<i class="fa-solid fa-file fa-2x text-secondary mb-1"></i>`);
+                    }
+                    $wrapper.append(`<div class="small">${file.name}</div>`);
+                    $preview.append($wrapper);
+                };
+
+                reader.readAsDataURL(file);
+            });
+
+            // Update the actual file input's files property to reflect removals
+            const dt = new DataTransfer();
+            selectedFiles.forEach(f => dt.items.add(f));
+            $fileInput[0].files = dt.files;
+        }
+
+        // --- Audio Recording ---
+        $('#startRecording').on('click', () => {
+            navigator.mediaDevices.getUserMedia({
+                    audio: true
+                })
+                .then(stream => {
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = () => {
+                        const audioBlob = new Blob(audioChunks, {
+                            type: 'audio/webm' // Changed to webm for broader compatibility
+                        });
+                        const audioFile = new File([audioBlob],
+                            'voice_message.webm', { // Changed to webm
+                                type: 'audio/webm',
+                                lastModified: Date.now()
+                            });
+
+                        $('#audioPreview').attr('src', URL.createObjectURL(audioBlob));
+                        $('#audioPreviewContainer').removeClass('d-none');
+                        $replyForm.data('voiceFile', audioFile);
+                    };
+
+                    mediaRecorder.start();
+                    $('#startRecording').addClass('d-none');
+                    $('#stopRecording').removeClass('d-none');
+                })
+                .catch(() => alert('{{ __('messenger::text.cancel') }} '));
+        });
+
+        $('#stopRecording').on('click', () => {
+            if (mediaRecorder) {
+                mediaRecorder.stop();
+                $('#stopRecording').addClass('d-none');
+                $('#startRecording').removeClass('d-none');
+            }
+        });
+
+        // --- Message Sending ---
+        $replyForm.on('submit', function(e) {
+            e.preventDefault();
+
+            const messageText = $messageInput.val();
+            const voiceFile = $replyForm.data('voiceFile');
+
+            if (!messageText.trim() && selectedFiles.length === 0 && !voiceFile) {
+                $messageInput.addClass('is-invalid');
+                setTimeout(() => {
+                    $messageInput.removeClass('is-invalid');
+                }, 3000);
+                alert('{{ __('messenger::text.empty-message') }}');
+
+                return;
+            }
+
+            const $sendButton = $('#sendButton');
+            const $sendIcon = $sendButton.find('i');
+
+            $sendButton.prop('disabled', true); // يمنع النقر
+            $sendIcon.removeClass('bi-send-fill').addClass('spinner-border spinner-border-sm');
+
+            const formData = new FormData();
+            formData.append('msg_conversation_id', conversationId); // Use constant conversationId
+            formData.append('message', messageText);
+            formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
+
+            if (voiceFile) formData.append('files[]', voiceFile);
+            selectedFiles.forEach(file => formData.append('files[]', file));
+
+            $.ajax({
+                url: '{{ url('/msg/send') }}',
+                method: 'POST',
+                data: formData,
+                contentType: false,
+                processData: false,
+                success: function(data) {
+                    $replyForm.trigger('reset');
+                    $('#messageInput').val(''); // Ensure message input is cleared
+                    $('#filePreview').empty();
+                    $('#audioPreviewContainer').addClass('d-none').find('audio').attr('src',
+                        '');
+                    $replyForm.removeData('voiceFile');
+                    $fileInput.val('');
+                    selectedFiles = [];
+
+                    renderMessage(data);
+                    offset++;
+                },
+                complete: function() {
+                    $sendButton.prop('disabled', false);
+                    $sendIcon.removeClass('spinner-border spinner-border-sm').addClass('bi-send-fill');
+                },
+                error: function(xhr) {
+                    console.error('=== Details of error===');
+                    console.error('Status (Status):', xhr.status);
+                    console.error(' Plaintext:', xhr.responseText);
+                    console.error('JSON Response:', xhr.responseJSON);
+                    console.error('Headers:', xhr.getAllResponseHeaders());
+
+                    let errorMessage = '{{ __('messenger::text.errorMessage') }}';
+
+                    if (xhr.status === 422) {
+                        if (xhr.responseJSON && xhr.responseJSON.errors) {
+                            errorMessage = ' {{ __('messenger::text.data-error') }} ' + Object.values(
+                                xhr
+                                .responseJSON.errors).flat().join(', ');
+                        }
+                    } else if (xhr.status === 403) {
+                        errorMessage = ' {{ __('messenger::text.Unauthorized') }} ';
+                    } else if (xhr.status === 404) {
+                        errorMessage = '{{ __('messenger::text.conversation_not_found') }}';
+                    } else if (xhr.status === 500) {
+                        errorMessage =
+                            ' {{ __('messenger::text.server_error') }}';
+                    } else if (xhr.responseJSON && xhr.responseJSON.error) {
+                        errorMessage = xhr.responseJSON.error;
+                    }
+
+                    alert(errorMessage);
+                }
+            });
+        });
+
+        // --- Infinite Scroll (Load More) ---
+        let lastMessageId = $('.message-bubble').first().closest('[id^="msg-"]').attr('id')?.replace('msg-', '');
+
+        $('#chatBox').on('scroll', function() {
+            const chatBox = $('#chatBox');
+
+            if (chatBox.scrollTop() <= 50 && !isLoading) {
+                isLoading = true;
+
+                const previousScrollHeight = chatBox[0].scrollHeight;
+
+                $.ajax({
+                    url: `/msg/load-more/${conversationId}`,
+                    method: 'GET',
+                    data: {
+                        before_id: lastMessageId,
+                    },
+                    success: function(data) {
+                        if (data.length === 0) {
+                            isLoading = false;
+                            return;
+                        }
+
+                        const previousScrollTop = chatBox.scrollTop();
+
+                        data.forEach(msg => {
+                            renderMessage(msg, true); // prepend
+                        });
+
+                        lastMessageId = data[0].id;
+
+                        const newScrollHeight = chatBox[0].scrollHeight;
+                        const scrollDifference = newScrollHeight - previousScrollHeight;
+
+                        chatBox.scrollTop(previousScrollTop + scrollDifference);
+
+                        isLoading = false;
+                    },
+                    error: function() {
+                        isLoading = false;
+                    }
+                });
+            }
+        });
+    </script>
+
+
+@endsection

@@ -1,0 +1,50 @@
+{
+    "name": "dcs/messenger",
+    "description": "dcs/messenger",
+    "keywords": [
+        "dcs/messenger",
+        "messenger"
+    ],
+    "homepage": "https://gitlab.com/dcs/messenger",
+    "license": "MIT",
+    "type": "library",
+    "authors": [
+        {
+            "name": "Cheikh",
+            "email": "cheikhessouvi@gmail.com",
+            "role": "Developer"
+        }
+    ],
+    "require": {},
+    "require-dev": {
+    },
+    "autoload": {
+        "files": [
+        ],
+        "psr-4": {
+            "Dcs\\Messenger\\": "src/"
+        }
+    },
+
+    "autoload-dev": {
+        "psr-4": {
+            "Dcs\\Messenger\\Tests\\": "tests"
+        }
+    },
+    "scripts": {
+
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Dcs\\Messenger\\MessengerServiceProvider"
+            ],
+            "aliases": {
+                "messenger": "Dcs\\Messenger\\MessengerFacade"
+            }
+        }
+    }
+}
