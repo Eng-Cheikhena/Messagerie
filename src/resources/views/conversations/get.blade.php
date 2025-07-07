@@ -49,7 +49,11 @@
                                                 : 'application/octet-stream');
                                         $fileUrl = asset('storage/' . $file->file_location);
                                         $fileName = $file->file_name;
-                                        $fileSizeKb = number_format($file->file_size / 1024, 1);
+                                        $fileSize = $file->file_size;
+                                        $displaySize =
+                                            $fileSize >= 1024 * 1024 
+                                                ? number_format($fileSize / (1024 * 1024), 2) . ' MB' 
+                                                : number_format($fileSize /1024, 2) . ' KB'; 
                                         $ext = strtoupper(pathinfo($fileName, PATHINFO_EXTENSION));
                                         $audioClass = $isMine ? 'audio-sender' : 'audio-receiver';
                                     @endphp
@@ -74,17 +78,23 @@
                                                         style="max-width: 200px; max-height: 200px;">
                                                 </a>
                                             @elseif ($mime === 'application/pdf')
-                                                <div class="text-start">
+                                            <div class="d-flex align-items-center gap-2 text-start">
+                                                <i class="fa-solid fa-file-pdf fa-lg text-danger"></i>
+                                                <div>
                                                     <div><strong><a href="{{ $fileUrl }}"
                                                                 target="_blank">{{ $fileName }}</a></strong></div>
-                                                    <small>{{ $fileSizeKb }} KB • {{ $ext }}</small>
+                                                    <small>{{ $displaySize }} • {{ $ext }}</small>
                                                 </div>
+                                            </div>
                                             @else
-                                                <div class="text-start">
+                                            <div class="d-flex align-items-center gap-2 text-start">
+                                                <i class="fa-solid fa-file-pdf fa-lg text-danger"></i>
+                                                <div>
                                                     <div><strong><a href="{{ $fileUrl }}"
                                                                 target="_blank">{{ $fileName }}</a></strong></div>
-                                                    <small>{{ $fileSizeKb }} KB • {{ $ext }}</small>
+                                                    <small>{{ $displaySize }} • {{ $ext }}</small>
                                                 </div>
+                                            </div>
                                             @endif
                                         </div>
                                     @endif
