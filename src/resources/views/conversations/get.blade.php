@@ -49,7 +49,7 @@
                                                 : 'application/octet-stream');
                                         $fileUrl = asset('storage/' . $file->file_location);
                                         $fileName = $file->file_name;
-                                        $fileSizeKb = number_format($file->file_Size / 1024, 1);
+                                        $fileSizeKb = number_format($file->file_size / 1024, 1);
                                         $ext = strtoupper(pathinfo($fileName, PATHINFO_EXTENSION));
                                         $audioClass = $isMine ? 'audio-sender' : 'audio-receiver';
                                     @endphp
