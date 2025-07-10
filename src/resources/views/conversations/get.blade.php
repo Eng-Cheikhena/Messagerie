@@ -68,6 +68,37 @@
                                             <div class="small text-truncate" style="visibility: hidden;">
                                                 {{ basename($fileUrl) }}</div>
                                         </div>
+                                    @elseif ($mime === 'application/pdf')
+                                        <div class="pdf-bubble {{ $isMine ? 'pdf-sender' : 'pdf-receiver' }}">
+                                            <a href="{{ $fileUrl }}" target="_blank">
+                                                <canvas id="pdf-canvas-{{ $file->id }}"></canvas>
+                                            </a>
+                                            <div class="mt-2">
+                                                <div style="word-break: break-word;">
+                                                    <strong>
+                                                        <a href="{{ $fileUrl }}" target="_blank"
+                                                            class="text-decoration-none" style="color: inherit;">
+                                                            {{ $fileName }}
+                                                        </a>
+                                                    </strong>
+                                                </div>
+                                                <div class="d-flex justify-content-between text-muted"
+                                                    style="font-size: 0.75rem;">
+                                                    <span>{{ $displaySize }}</span>
+                                                    <span>{{ $ext }}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        @push('pdf_preview')
+                                            <script>
+                                                window.pdfPreviews = window.pdfPreviews || [];
+                                                window.pdfPreviews.push({
+                                                    id: "pdf-canvas-{{ $file->id }}",
+                                                    url: "{{ $fileUrl }}"
+                                                });
+                                            </script>
+                                        @endpush
                                     @else
                                         <div
                                             class="message-bubble {{ $isMine ? 'message-sender' : 'message-receiver' }} mt-2">
@@ -77,24 +108,15 @@
                                                         class="img-fluid rounded"
                                                         style="max-width: 200px; max-height: 200px;">
                                                 </a>
-                                            @elseif ($mime === 'application/pdf')
-                                            <div class="d-flex align-items-center gap-2 text-start">
-                                                <i class="fa-solid fa-file-pdf fa-lg text-danger"></i>
-                                                <div>
-                                                    <div><strong><a href="{{ $fileUrl }}"
-                                                                target="_blank">{{ $fileName }}</a></strong></div>
-                                                    <small>{{ $displaySize }} • {{ $ext }}</small>
-                                                </div>
-                                            </div>
                                             @else
-                                            <div class="d-flex align-items-center gap-2 text-start">
-                                                <i class="fa-solid fa-file-pdf fa-lg text-danger"></i>
-                                                <div>
-                                                    <div><strong><a href="{{ $fileUrl }}"
-                                                                target="_blank">{{ $fileName }}</a></strong></div>
-                                                    <small>{{ $displaySize }} • {{ $ext }}</small>
+                                                <div class="d-flex align-items-center gap-2 text-start">
+                                                    <i class="fa-solid fa-file fa-lg text-primary"></i>
+                                                    <div>
+                                                        <div><strong><a href="{{ $fileUrl }}"
+                                                                    target="_blank">{{ $fileName }}</a></strong></div>
+                                                        <small>{{ $displaySize }} • {{ $ext }}</small>
+                                                    </div>
                                                 </div>
-                                            </div>
                                             @endif
                                         </div>
                                     @endif
@@ -273,16 +295,51 @@
     </div>
 `;
                 } else if (isPDF) {
+                    const canvasId = `pdf-canvas-${Date.now()}-${Math.floor(Math.random() * 1000)}`; // ID فريد
                     fileItemHtml = `
-        <div class="${bubbleClass}">
-            <a href="${fileUrl}" target="_blank" class="d-flex align-items-center gap-2 text-decoration-none">
-                <i class="fa-solid fa-file-pdf fa-lg text-danger"></i>
-                <div class="text-start">
-                    <div><strong>${fileName}</strong></div>
-                    <small>${(fileSize / 1024).toFixed(1)} KB • ${ext.toUpperCase()}</small>
-                </div>
-            </a>
-        </div>`;
+    <div class="${bubbleClass}" style="max-width: 220px;">
+        <canvas id="${canvasId}" style="width: 100%; height: auto; max-height: 160px; border: 1px solid #ccc; border-radius: 10px;"></canvas>
+        <div class="mt-2">
+            <div style="word-break: break-word;">
+                <strong><a href="${fileUrl}" target="_blank" class="text-decoration-none" style="color: inherit;">${fileName}</a></strong>
+            </div>
+            <div class="d-flex justify-content-between text-muted" style="font-size: 0.75rem;">
+                <span>${displaySize}</span>
+                <span>${ext.toUpperCase()}</span>
+            </div>
+        </div>
+    </div>`;
+
+                    setTimeout(() => {
+                        const loadingTask = pdfjsLib.getDocument(fileUrl);
+                        loadingTask.promise.then(function(pdf) {
+                            pdf.getPage(1).then(function(page) {
+                                const scale = 0.9;
+                                const viewport = page.getViewport({
+                                    scale
+                                });
+
+                                const canvas = document.getElementById(canvasId);
+                                if (!canvas) return;
+
+                                const context = canvas.getContext('2d');
+                                canvas.height = viewport.height;
+                                canvas.width = viewport.width;
+
+                                const renderContext = {
+                                    canvasContext: context,
+                                    viewport: viewport
+                                };
+                                page.render(renderContext);
+                            });
+                        }).catch(function(error) {
+                            console.error("PDF.js error:", error);
+                            const canvas = document.getElementById(canvasId);
+                            if (canvas) canvas.style.display = 'none';
+                        });
+                    }, 100);
+
+
                 } else {
                     fileItemHtml = `
         <div class="${bubbleClass}">
