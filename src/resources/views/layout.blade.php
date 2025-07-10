@@ -127,4 +127,42 @@
                 scrollToBottom();
             });
     </script>
+
+    @stack('pdf_preview')
+
+    @once
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                if (window.pdfPreviews && Array.isArray(window.pdfPreviews)) {
+                    window.pdfPreviews.forEach(function(file) {
+                        const loadingTask = pdfjsLib.getDocument(file.url);
+                        loadingTask.promise.then(function(pdf) {
+                            pdf.getPage(1).then(function(page) {
+                                const scale = 0.9;
+                                const viewport = page.getViewport({
+                                    scale
+                                });
+                                const canvas = document.getElementById(file.id);
+                                if (!canvas) return;
+                                const context = canvas.getContext('2d');
+                                canvas.height = viewport.height;
+                                canvas.width = viewport.width;
+
+                                const renderContext = {
+                                    canvasContext: context,
+                                    viewport: viewport
+                                };
+                                page.render(renderContext);
+                            });
+                        }).catch(function(error) {
+                            console.error("PDF.js error:", error);
+                            const canvas = document.getElementById(file.id);
+                            if (canvas) canvas.style.display = 'none';
+                        });
+                    });
+                }
+            });
+        </script>
+    @endonce
 @endsection
