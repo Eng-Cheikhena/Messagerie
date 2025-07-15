@@ -1,8 +1,8 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Packages\Messenger\Http\Controllers\ConversationController;
-use Packages\Messenger\Http\Controllers\MessageController;
+use Dcs\Messenger\Http\Controllers\ConversationController;
+use Dcs\Messenger\Http\Controllers\MessageController;
 
 Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/msg/conversation/{id}', [ConversationController::class, 'get']);
@@ -12,3 +12,4 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::post('/msg/mark-delivered', [MessageController::class, 'markDelivered'])->name('msg.markDelivered');
 
 });
+

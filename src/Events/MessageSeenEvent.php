@@ -1,13 +1,13 @@
 <?php
 
-namespace Packages\Messenger\Events;
+namespace Dcs\Messenger\Events;
 
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Broadcasting\InteractsWithSockets;
-use Packages\Messenger\Models\MsgMessage;
+use Dcs\Messenger\Models\MsgMessage;
 
 class MessageSeenEvent implements ShouldBroadcast
 {

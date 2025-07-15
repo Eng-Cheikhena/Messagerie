@@ -1,20 +1,19 @@
 <?php
 
-namespace Packages\Messenger\Http\Controllers;
-
+namespace Dcs\Messenger\Http\Controllers;
+use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Cache;
-use Packages\Messenger\Models\Conversation;
-use Packages\Messenger\Models\MsgMessage;
-use Packages\Messenger\Events\NewMessageEvent;
-use Packages\Messenger\Models\MsgFilesType;
-use Packages\Messenger\Models\MsgMessagesFile;
-use Packages\Messenger\Events\MessageDeliveredEvent;
-use Packages\Messenger\Events\MessageSeenEvent;
+use Dcs\Messenger\Models\Conversation;
+use Dcs\Messenger\Models\MsgMessage;
+use Dcs\Messenger\Events\NewMessageEvent;
+use Dcs\Messenger\Models\MsgFilesType;
+use Dcs\Messenger\Models\MsgMessagesFile;
+use Dcs\Messenger\Events\MessageDeliveredEvent;
+use Dcs\Messenger\Events\MessageSeenEvent;
 use Illuminate\Support\Facades\Log;
 
 class MessageController extends Controller
@@ -134,28 +133,5 @@ class MessageController extends Controller
         ]);
     }
 
-    public function markAsSeen(Request $request)
-    {
-        $user = Auth::user();
 
-        $request->validate([
-            'msg_conversation_id' => 'required|integer',
-        ]);
-
-        $conversationId = $request->msg_conversation_id;
-
-        $messages = MsgMessage::where('msg_conversation_id', $conversationId)
-            ->where('to', $user->id)
-            ->whereNull('seen')
-            ->get();
-
-        foreach ($messages as $message) {
-            $message->seen = true;
-            $message->save();
-
-            broadcast(new MessageSeenEvent($message));
-        }
-
-        return response()->json(['status' => 'seen updated']);
-    }
 }

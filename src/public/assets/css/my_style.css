@@ -50,7 +50,7 @@
 .pdf-bubble {
     display: inline-block;
     width: 175px;
-    height: 170px;
+    height: 190px;
     padding: 10px;
     border-radius: 20px;
     overflow: hidden;
@@ -108,11 +108,12 @@
     font-size: 12px;
 }
 
-.message-status .fa-check-double.text-primary {
+.message-status .la-check-double.text-primary {
     color: #007bff !important;
 }
 
-.message-status .fa-check-double.text-muted,
-.message-status .fa-check.text-muted {
+.message-status .la-check-double.text-muted,
+.message-status .la-check.text-muted {
     color: #6c757d !important;
 }
+

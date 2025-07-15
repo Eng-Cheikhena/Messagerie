@@ -1,9 +1,9 @@
 @extends('messenger::layout')
 @section('page-title')
-    Conversation {{ $conversation->id ?? 'N/A' }}
+    Conversation {{ isset($conversation->id) ? \Illuminate\Support\Facades\Crypt::encrypt($conversation->id) : 'N/A' }}
 @endsection
-@section('page-content')
 
+@section('page-content')
     <div class="container">
         @php
             $otherUser = Auth::id() === $conversation->sender_id ? $conversation->receiver : $conversation->sender;
@@ -51,9 +51,9 @@
                                         $fileName = $file->file_name;
                                         $fileSize = $file->file_size;
                                         $displaySize =
-                                            $fileSize >= 1024 * 1024 
-                                                ? number_format($fileSize / (1024 * 1024), 2) . ' MB' 
-                                                : number_format($fileSize /1024, 2) . ' KB'; 
+                                            $fileSize >= 1024 * 1024
+                                                ? number_format($fileSize / (1024 * 1024), 2) . ' MB'
+                                                : number_format($fileSize / 1024, 2) . ' KB';
                                         $ext = strtoupper(pathinfo($fileName, PATHINFO_EXTENSION));
                                         $audioClass = $isMine ? 'audio-sender' : 'audio-receiver';
                                     @endphp
@@ -110,7 +110,7 @@
                                                 </a>
                                             @else
                                                 <div class="d-flex align-items-center gap-2 text-start">
-                                                    <i class="fa-solid fa-file fa-lg text-primary"></i>
+                                                    <i class="la la-file text-primary" style="font-size: 24px;"></i>
                                                     <div>
                                                         <div><strong><a href="{{ $fileUrl }}"
                                                                     target="_blank">{{ $fileName }}</a></strong></div>
@@ -165,7 +165,7 @@
                     <!-- File Attach Button -->
                     <button type="button" class="btn btn-success position-relative" id="triggerFilePopup"
                         title="{{ trans('messenger::text.Files') }}">
-                        <i class="fa-solid fa-paperclip"></i>
+                        <i class="la la-paperclip"></i>
                     </button>
 
                     <!-- Hidden File Input -->
@@ -187,16 +187,16 @@
                     <!-- Audio Buttons -->
                     <button type="button" class="btn btn-success" id="startRecording"
                         title="{{ trans('messenger::text.Audio-recordings') }}">
-                        <i class="bi bi-mic-fill"></i>
+                        <i class="la la-microphone"></i>
                     </button>
                     <button type="button" class="btn btn-danger d-none" id="stopRecording"
                         title="{{ trans('messenger::text.Audio-stop') }}">
-                        <i class="bi bi-pause-fill"></i>
+                        <i class="la la-pause"></i>
                     </button>
                     <!-- Send Button -->
                     <button type="submit" class="btn btn-success" id="sendButton"
                         title="{{ trans('messenger::text.send') }}">
-                        <i class="bi bi-send-fill"></i>
+                        <i class="la la-location-arrow"></i>
                     </button>
 
 
@@ -245,11 +245,11 @@
                 const $status = $(`#msg-${msg.id} .message-status i`);
 
                 if (msg.seen && {{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
-                    $status.removeClass().addClass('fa fa-check-double text-primary').attr('title', 'Seen');
+                    $status.removeClass().addClass('la la-check-double text-primary').attr('title', 'Seen');
                 } else if (msg.delivered_at) {
-                    $status.removeClass().addClass('fa fa-check-double text-secondary').attr('title', 'Delivered');
+                    $status.removeClass().addClass('la la-check-double text-secondary').attr('title', 'Delivered');
                 } else {
-                    $status.removeClass().addClass('fa fa-check text-muted').attr('title', 'Sent');
+                    $status.removeClass().addClass('la la-check text-muted').attr('title', 'Sent');
                 }
 
                 return;
@@ -266,8 +266,15 @@
                 const mime = file.file_mime || file.type || '';
                 const fileUrl = file.file_url || (file.file_location ? `/storage/${file.file_location}` : '#');
                 const fileName = file.file_name || 'Unnamed File';
-                const fileSize = file.file_size;
-                const ext = file.file_name ? file.file_name.split('.').pop().toLowerCase() : '';
+                const fileSize = Number(file.file_size);
+                const ext = file.extension || fileName.split('.').pop();
+                let displaySize = 'Unknown Size';
+                if (!isNaN(fileSize) && fileSize > 0) {
+                    displaySize = fileSize >= 1024 * 1024 ?
+                        (fileSize / (1024 * 1024)).toFixed(2) + ' MB' :
+                        (fileSize / 1024).toFixed(2) + ' KB';
+                }
+
 
                 const isImage = mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp'].includes(
                     ext);
@@ -342,15 +349,15 @@
 
                 } else {
                     fileItemHtml = `
-        <div class="${bubbleClass}">
-            <a href="${fileUrl}" target="_blank" class="d-flex align-items-center gap-2 text-decoration-none">
-                <i class="fa-solid fa-file fa-lg text-secondary"></i>
-                <div class="text-start">
-                    <div><strong>${fileName}</strong></div>
-                    <small>${(fileSize / 1024).toFixed(1)} KB • ${ext.toUpperCase()}</small>
-                </div>
-            </a>
-        </div>`;
+    <div class="${bubbleClass}">
+        <a href="${fileUrl}" target="_blank" class="d-flex align-items-center gap-2 text-decoration-none">
+            <i class="la la-file text-primary" style="font-size: 24px;"></i>
+            <div class="text-start">
+                <div><strong>${fileName}</strong></div>
+                <small>${displaySize} • ${ext.toUpperCase()}</small>
+            </div>
+        </a>
+    </div>`;
                 }
 
 
@@ -361,15 +368,15 @@
             let statusIconHtml = '';
             if (isMine) {
                 let titleText;
-                let iconClass = 'fa-check';
+                let iconClass = 'la-check';
                 let colorClass = 'text-muted';
 
                 if (msg.seen) {
-                    iconClass = 'fa-check-double';
+                    iconClass = 'la-check-double';
                     colorClass = useSeen ? 'text-primary' : 'text-secondary';
                     titleText = '{{ __('messenger::text.status_message.seen') }}';
                 } else if (msg.delivered_at) {
-                    iconClass = 'fa-check-double';
+                    iconClass = 'la-check-double';
                     colorClass = 'text-secondary';
                     titleText = '{{ __('messenger::text.status_message.received') }}';
                 } else {
@@ -377,21 +384,23 @@
                 }
 
                 statusIconHtml = `<div class="message-status ms-2" data-id="${msg.id}">
-            <i class="fa ${iconClass} ${colorClass}" title="${titleText}"></i>
-        </div>`;
+        <i class="la ${iconClass} ${colorClass}" title="${titleText}"></i>
+    </div>`;
             }
+
 
             const html = `
         <div class="d-flex ${justifyClass} mb-3" id="msg-${msg.id}">
             <div class="${textAlignClass}">
                 ${!isMine ? `<div class="mb-1">
-                                                                                                                                                                                                                    <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
-                                                                                                                                                                                                                </div>` : ''}
+                                                                                                                                                                                                                                                                                                                                    <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
+                                                                                                                                                                                                                                                                                                                                </div>` : ''}
 
                 ${msg.message ? `<div class="${bubbleClass}">${msg.message}</div>` : ''}
                 ${filesHtml}
                 <div class="message-time mt-1 d-flex align-items-center ${isMine ? 'justify-content-end' : 'justify-content-start'}">
-                    <span>${new Date(msg.created_at).toLocaleString()}</span>
+                    <span>${formatDateTime(msg.created_at)}</span>
+
                     ${statusIconHtml}
                 </div>
             </div>
@@ -611,51 +620,49 @@
             });
         });
 
-        // --- Infinite Scroll (Load More) ---
-        let lastMessageId = $('.message-bubble').first().closest('[id^="msg-"]').attr('id')?.replace('msg-', '');
+        // // --- Infinite Scroll (Load More) ---
+        // let lastMessageId = $('.message-bubble').first().closest('[id^="msg-"]').attr('id')?.replace('msg-', '');
 
-        $('#chatBox').on('scroll', function() {
-            const chatBox = $('#chatBox');
+        // $('#chatBox').on('scroll', function() {
+        //     const chatBox = $('#chatBox');
 
-            if (chatBox.scrollTop() <= 50 && !isLoading) {
-                isLoading = true;
+        //     if (chatBox.scrollTop() <= 50 && !isLoading) {
+        //         isLoading = true;
 
-                const previousScrollHeight = chatBox[0].scrollHeight;
+        //         const previousScrollHeight = chatBox[0].scrollHeight;
 
-                $.ajax({
-                    url: `/msg/load-more/${conversationId}`,
-                    method: 'GET',
-                    data: {
-                        before_id: lastMessageId,
-                    },
-                    success: function(data) {
-                        if (data.length === 0) {
-                            isLoading = false;
-                            return;
-                        }
+        //         $.ajax({
+        //             url: `/msg/load-more/${conversationId}`,
+        //             method: 'GET',
+        //             data: {
+        //                 before_id: lastMessageId,
+        //             },
+        //             success: function(data) {
+        //                 if (data.length === 0) {
+        //                     isLoading = false;
+        //                     return;
+        //                 }
 
-                        const previousScrollTop = chatBox.scrollTop();
+        //                 const previousScrollTop = chatBox.scrollTop();
 
-                        data.forEach(msg => {
-                            renderMessage(msg, true); // prepend
-                        });
+        //                 data.forEach(msg => {
+        //                     renderMessage(msg, true); // prepend
+        //                 });
 
-                        lastMessageId = data[0].id;
+        //                 lastMessageId = data[0].id;
 
-                        const newScrollHeight = chatBox[0].scrollHeight;
-                        const scrollDifference = newScrollHeight - previousScrollHeight;
+        //                 const newScrollHeight = chatBox[0].scrollHeight;
+        //                 const scrollDifference = newScrollHeight - previousScrollHeight;
 
-                        chatBox.scrollTop(previousScrollTop + scrollDifference);
+        //                 chatBox.scrollTop(previousScrollTop + scrollDifference);
 
-                        isLoading = false;
-                    },
-                    error: function() {
-                        isLoading = false;
-                    }
-                });
-            }
-        });
+        //                 isLoading = false;
+        //             },
+        //             error: function() {
+        //                 isLoading = false;
+        //             }
+        //         });
+        //     }
+        // });
     </script>
-
-
 @endsection

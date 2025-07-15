@@ -1,10 +1,10 @@
 <?php
 
-namespace Packages\Messenger\Models;
+namespace Dcs\Messenger\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Packages\Messenger\Models\MsgMessage;
+use Dcs\Messenger\Models\MsgMessage;
 
 class Conversation extends Model
 {
@@ -28,11 +28,15 @@ class Conversation extends Model
 
     public function sender()
     {
-        return $this->belongsTo(\Packages\Messenger\Models\SysUser::class, 'sender_id');
+        return $this->belongsTo(\Dcs\Admin\models\SysUser::class, 'sender_id');
     }
 
     public function receiver()
     {
-        return $this->belongsTo(\Packages\Messenger\Models\SysUser::class, 'receiver_id');
+        return $this->belongsTo(\Dcs\Admin\models\SysUser::class, 'receiver_id');
+    }
+
+    public function size(){
+        return $this->belongsTo(\Dcs\Messenger\Models\MsgMessagesFile::class, 'file_size');
     }
 }

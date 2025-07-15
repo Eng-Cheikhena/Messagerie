@@ -1,13 +1,13 @@
 <?php
 
-namespace Packages\Messenger\Http\Controllers;
+namespace Dcs\Messenger\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
+use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
-use Packages\Messenger\Models\Conversation;
-use Packages\Messenger\Models\MsgFilesType;
-use Packages\Messenger\Models\MsgMessage;
+use Dcs\Messenger\Models\Conversation;
+use Dcs\Messenger\Models\MsgFilesType;
+use Dcs\Messenger\Models\MsgMessage;
 use Illuminate\Support\Str;
 
 class ConversationController extends Controller
@@ -41,7 +41,7 @@ class ConversationController extends Controller
         $messages = $conversation->messages()
             ->with('files')
             ->orderBy('created_at', 'desc')
-            ->take(50)
+            ->take(150)
             ->get()
             ->reverse()
             ->values();
@@ -49,13 +49,13 @@ class ConversationController extends Controller
         $messages->map(function ($message) {
             if ($message->from === $this->user->id) {
                 if ($message->seen) {
-                    $message->status_icon = 'fa-check-double';
+                    $message->status_icon = 'la-check-double';
                     $message->status_color = config('dcs.messenger.use_seen') == 1 ? 'text-primary' : 'text-secondary';
                 } elseif ($message->delivered_at) {
-                    $message->status_icon = 'fa-check-double';
+                    $message->status_icon = 'la-check-double';
                     $message->status_color = 'text-secondary';
                 } else {
-                    $message->status_icon = 'fa-check';
+                    $message->status_icon = 'la-check';
                     $message->status_color = 'text-muted';
                 }
             } else {
@@ -99,13 +99,13 @@ class ConversationController extends Controller
         $messages->map(function ($message) {
             if ($message->from === $this->user->id) {
                 if ($message->seen) {
-                    $message->status_icon = 'fa-check-double';
+                    $message->status_icon = 'la-check-double';
                     $message->status_color = config('dcs.messenger.use_seen') == 1 ? 'text-primary' : 'text-secondary';
                 } elseif ($message->delivered_at) {
-                    $message->status_icon = 'fa-check-double';
+                    $message->status_icon = 'la-check-double';
                     $message->status_color = 'text-secondary';
                 } else {
-                    $message->status_icon = 'fa-check';
+                    $message->status_icon = 'la-check';
                     $message->status_color = 'text-muted';
                 }
             } else {

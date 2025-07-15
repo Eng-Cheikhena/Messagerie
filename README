@@ -1,0 +1,182 @@
+<?php
+
+namespace Packages\Messenger\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Notifications\Notifiable;
+
+class SysUser extends Authenticatable
+{
+    use HasApiTokens, Notifiable, SoftDeletes;
+
+    protected $table = 'sys_users';
+
+    protected $primaryKey = 'id';
+
+    public $incrementing = true;
+
+    protected $keyType = 'int';
+
+    protected $fillable = [
+        'name',
+        'username',
+        'phone',
+        'code',
+        'linked_to_object',
+        'confirm',
+        'email',
+        'password',
+        'etat',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+        'remember_token',
+        'current_team_id',
+        'profile_photo_path',
+        'sys_types_user_id',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+        'two_factor_secret',
+        'two_factor_recovery_codes',
+    ];
+
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'created_at'        => 'datetime',
+        'updated_at'        => 'datetime',
+        'deleted_at'        => 'datetime',
+        'linked_to_object'  => 'boolean',
+        'confirm'           => 'integer',
+        'etat'              => 'integer',
+    ];
+}
+
+
+
+<?php
+
+namespace Packages\Messenger\Events;
+
+use Illuminate\Broadcasting\Channel;
+use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Broadcasting\PresenceChannel;
+use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
+use Illuminate\Foundation\Events\Dispatchable;
+use Illuminate\Queue\SerializesModels;
+use Packages\Messenger\Models\MsgMessage;
+
+class NewMessageSent implements ShouldBroadcast
+{
+    use Dispatchable, InteractsWithSockets, SerializesModels;
+
+    public $message;
+
+    public function __construct(MsgMessage $message)
+    {
+        $this->message = $message;
+    }
+
+    public function broadcastOn()
+    {
+        return [
+            new Channel('chat.' . $this->message->msg_conversation_id),
+            new PrivateChannel('App.Models.User.' . $this->message->to),
+        ];
+    }
+
+    public function broadcastWith()
+    {
+        return [
+            'id' => $this->message->id,
+            'message' => $this->message->message,
+            'from' => $this->message->from,
+            'to' => $this->message->to,
+            'msg_conversation_id' => $this->message->msg_conversation_id,
+            'created_at' => $this->message->created_at->toDateTimeString(),
+            'files' => $this->message->files,
+            'delivered_at' => $this->message->delivered_at ? $this->message->delivered_at->toDateTimeString() : null,
+            'seen' => (bool)$this->message->seen,
+        ];
+    }
+
+    public function broadcastAs()
+    {
+        return 'new-message';
+    }
+}
+
+
+
+
+
+
+echo.js file : 
+
+import Echo from 'laravel-echo';
+
+import Pusher from 'pusher-js';
+window.Pusher = Pusher;
+
+window.Echo = new Echo({
+    broadcaster: 'reverb',
+    key: import.meta.env.VITE_REVERB_APP_KEY,
+    wsHost: import.meta.env.VITE_REVERB_HOST,
+    wsPort: import.meta.env.VITE_REVERB_PORT ?? 80,
+    wssPort: import.meta.env.VITE_REVERB_PORT ?? 443,
+    forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',
+    enabledTransports: ['ws', 'wss'],
+});
+
+
+bootstrap.js file : 
+
+import _ from "lodash";
+window._ = _;
+
+import axios from "axios";
+window.axios = axios;
+window.axios.defaults.headers.common["X-Requested-With"] = "XMLHttpRequest";
+
+let token = document.head.querySelector('meta[name="csrf-token"]');
+if (token) {
+    window.axios.defaults.headers.common["X-CSRF-TOKEN"] = token.content;
+} else {
+    console.error("CSRF token not found");
+}
+
+import Echo from "laravel-echo";
+import Pusher from "pusher-js";
+
+window.Pusher = Pusher;
+
+window.Echo = new Echo({
+    broadcaster: "pusher",
+    key: process.env.MIX_PUSHER_APP_KEY,
+    cluster: process.env.MIX_PUSHER_APP_CLUSTER,
+    forceTLS: true,
+    enabledTransports: ["ws", "wss"],
+});
+
+// Listen for the NewMessageEvent
+// Assuming `conversationId` is available globally or passed in a similar way as in your Blade file.
+// For demonstration, we'll use a placeholder. In a real application, you'd get this dynamically.
+ // Replace with the actual conversation ID when applicable
+
+
+
+// If you want to listen to a public channel without a specific conversation ID
+// This is just an example, your NewMessageEvent is tied to a conversation ID.
+/*
+window.Echo.channel('my-public-channel')
+    .listen('MyEventName', (e) => {
+        console.log('ok cheikhena you do it from a public channel!');
+        console.log(e);
+    });
+*/
+

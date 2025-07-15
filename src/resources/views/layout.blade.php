@@ -1,14 +1,12 @@
 @extends (config('dcs.messenger.layout'))
 
 @section('module-css')
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="/vendor/messenger/assets/css/my_style.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+    <link href="/vendor/dcs/messenger/assets/css/my_style.css" rel="stylesheet">
 @endsection
 
 
 @section('module-js')
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.15.0/dist/echo.iife.js"></script>
     <script src="/vendor/dcs/messenger/js/app.js"></script>
@@ -102,8 +100,7 @@
                     markMessageAsSeen(msg.id);
                 } else if (isReceiverOnline) {
                     markMessageAsDelivered(msg.id);
-                }
-                else {
+                } else {
                     message_attente.push(msg);
                     console.log('Receiver offline, message added to pending:', msg.id);
                 }
@@ -127,6 +124,21 @@
                 scrollToBottom();
             });
     </script>
+    <script>
+        function formatDateTime(dateString) {
+            const date = new Date(dateString);
+            const options = {
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+            };
+
+            return date.toLocaleString('en-US', options).replace(',', '');
+        }
+    </script>
+
 
     @stack('pdf_preview')
 
