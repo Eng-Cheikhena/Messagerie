@@ -10,6 +10,14 @@
     <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.15.0/dist/echo.iife.js"></script>
     <script src="/vendor/dcs/messenger/js/app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/moment@2.29.4/moment.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/moment/locale/ar.js"></script> <!-- إذا كنت تريد اللغة العربية -->
+    <script src="https://cdn.jsdelivr.net/npm/moment/locale/fr.js"></script>
+    <script>
+        const userLocale = {!! json_encode(app()->getLocale()) !!}; // 'ar' أو 'fr' أو 'en' مثلاً
+    </script>
+
+
     <script>
         Pusher.logToConsole = true;
 
@@ -138,6 +146,376 @@
             return date.toLocaleString('en-US', options).replace(',', '');
         }
     </script>
+    <script>
+        let isLoading = false;
+        let lastMessageId = null;
+
+        function handleLoadMore() {
+            if (isLoading) return;
+            isLoading = true;
+
+            // 🟢 تحديث آخر رسالة مرئية حقيقية
+            lastMessageId = $('#messagesContainer .message-bubble').first().closest('[id^="msg-"]').attr('id')?.replace(
+                'msg-', '');
+
+            $('#loadMoreBtn').text('{{ __('messenger::text.loadMessage') }}');
+
+            const chatBox = $('#chatBox');
+            const previousScrollTop = chatBox.scrollTop();
+
+            $.ajax({
+                url: `/msg/load-more/${conversationId}`,
+                method: 'GET',
+                data: {
+                    before_id: lastMessageId,
+                },
+                success: function(data) {
+                    if (data.length === 0) {
+                        $('#loadMoreWrapper').remove(); // لا مزيد من الرسائل
+                        return;
+                    }
+
+                    const frag = $(document.createDocumentFragment());
+                    data.forEach(msg => {
+                        const messageElement = renderMessage(msg, true);
+                        frag.append(messageElement);
+                    });
+
+                    // ✅ إخفاء الرسالة المحددة سابقًا وتنبيهها
+                    if (window.messageId) {
+                        const targetMsg = document.getElementById(`msg-${window.messageId}`);
+                        if (targetMsg) targetMsg.remove();
+
+                        const alertDiv = document.getElementById('loadBetweenMessagesAlert');
+                        if (alertDiv) alertDiv.remove();
+                    }
+
+                    $('#loadMoreWrapper').before(frag);
+
+                    requestAnimationFrame(() => {
+                        requestAnimationFrame(() => {
+                            chatBox.scrollTop(previousScrollTop);
+                            isLoading = false;
+                            $('#loadMoreBtn').text('{{ __('messenger::text.loadmore') }}');
+                            $('#loadMoreWrapper').prependTo('#messagesContainer');
+                        });
+                    });
+                },
+                error: function() {
+                    isLoading = false;
+                    $('#loadMoreBtn').text('{{ __('messenger::text.errorloadmore') }}');
+                }
+            });
+        }
+
+        $(document).on('click', '#loadMoreBtn', handleLoadMore);
+    </script>
+
+
+
+    @push('scripts')
+        <script>
+            //Code js of Users Modal
+            document.addEventListener('DOMContentLoaded', function() {
+                const defaultUserPhoto = "{{ asset('assets/images/dcs.jfif') }}";
+                const storageUrl = "{{ asset('storage') }}/";
+
+                let lastUserId = null;
+                let hasMoreUsers = true;
+                let loadedUsers = [];
+
+                const usersModal = document.getElementById('usersModal');
+                const usersList = document.getElementById('usersList');
+                const loadMoreButton = document.getElementById('loadMoreUsers');
+                const loadMoreWrapper = document.getElementById('loadMoreUsersWrapper');
+                const searchInput = document.getElementById('userSearchInput');
+
+                const translations = {
+                    loading_users: @json(__('messenger::text.load_users')),
+                    failed_users: @json(__('messenger::text.failed_users')),
+                    no_users_found: @json(__('messenger::text.no_users_found')),
+                    load_more_users: @json(__('messenger::text.load_more_users')),
+                };
+
+                function renderUser(user) {
+                    const photoUrl = user.profile_photo ?
+                        storageUrl + user.profile_photo :
+                        defaultUserPhoto;
+
+                    return `
+                <a href="/msg/conversation/start/${user.id}" class="list-group-item list-group-item-action d-flex align-items-center">
+                    <img src="${photoUrl}" alt="${user.name}" class="rounded-circle me-3" style="width:40px; height:40px; object-fit:cover;">
+                    <div>
+                        <div><strong>${user.name}</strong></div>
+                        <div class="text-muted small">${user.phone ?? ''}</div>
+                    </div>
+                </a>
+            `;
+                }
+
+                function renderUserList(users) {
+                    usersList.innerHTML = '';
+
+                    if (users.length === 0) {
+                        usersList.innerHTML = `<p class="text-muted">${translations.no_users_found}</p>`;
+                        return;
+                    }
+
+                    users.forEach(user => {
+                        usersList.innerHTML += renderUser(user);
+                    });
+                }
+
+                function filterUsers(query) {
+                    const filtered = loadedUsers.filter(user =>
+                        user.name.toLowerCase().includes(query) ||
+                        (user.phone && user.phone.toLowerCase().includes(query))
+                    );
+                    renderUserList(filtered);
+                    loadMoreWrapper.classList.add('d-none');
+                }
+
+                function loadUsers(initial = false) {
+                    if (!hasMoreUsers) return;
+
+                    if (initial) {
+                        lastUserId = null;
+                        loadedUsers = [];
+                        usersList.innerHTML = `<p>${translations.loading_users}</p>`;
+                    }
+
+                    loadMoreButton.disabled = true;
+                    loadMoreButton.textContent = '...جارٍ التحميل';
+
+                    const params = new URLSearchParams();
+                    if (lastUserId) {
+                        params.append('last_id', lastUserId);
+                    }
+
+                    fetch(`/msg/load-more-users?${params.toString()}`)
+                        .then(res => res.json())
+                        .then(data => {
+                            if (initial) {
+                                usersList.innerHTML = '';
+                            }
+
+                            data.users.forEach(user => {
+                                loadedUsers.push(user);
+                                usersList.innerHTML += renderUser(user);
+                            });
+
+                            if (data.users.length > 0) {
+                                lastUserId = data.users[data.users.length - 1].id;
+                            }
+
+                            hasMoreUsers = data.has_more;
+                            loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
+                        })
+                        .catch(error => {
+                            usersList.innerHTML = `<p class="text-danger">${translations.failed_users}</p>`;
+                            console.error('خطأ:', error);
+                        })
+                        .finally(() => {
+                            loadMoreButton.disabled = false;
+                            loadMoreButton.textContent = translations.load_more_users;
+                        });
+                }
+
+                // عند فتح المودال
+                $('#openUserModal').on('click', function() {
+                    $('#usersModal').modal('show');
+                    searchInput.value = '';
+                    hasMoreUsers = true;
+                    loadUsers(true);
+                });
+
+                // عند الضغط على زر تحميل المزيد
+                loadMoreButton.addEventListener('click', function() {
+                    loadUsers();
+                });
+
+                // البحث
+                searchInput.addEventListener('input', function() {
+                    const query = this.value.trim().toLowerCase();
+                    if (query === '') {
+                        renderUserList(loadedUsers);
+                        loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
+                    } else {
+                        filterUsers(query);
+                    }
+                });
+            });
+        </script>
+    @endpush
+    @push('scripts')
+        <script>
+            window.translations = {
+                between_messages_alert: @json(__('messenger::text.between_messages_alert')),
+                view_messages: @json(__('messenger::text.view_messages'))
+            };
+            window.messageGapCount = {{ $gapCount ?? 0 }};
+            window.crypt_messageId = {{ $messageId ?? null }};
+
+            document.addEventListener('DOMContentLoaded', function() {
+                const params = new URLSearchParams(window.location.search);
+                const gapCount = window.messageGapCount || 0;
+                const crypt_messageId = window.crypt_messageId || null;
+
+                if (crypt_messageId) {
+                    const messageElement = document.getElementById(`msg-${crypt_messageId}`);
+
+                    if (messageElement) {
+                        // تمرير ناعم إلى الرسالة
+                        messageElement.scrollIntoView({
+                            behavior: 'smooth',
+                            block: 'center'
+                        });
+
+                        // تمييز بصري مؤقت
+                        messageElement.classList.add('bg-warning', 'rounded');
+
+                        // ✅ عرض التنبيه تحت الرسالة إذا كانت هناك فجوة
+                        if (gapCount > 0 && !document.getElementById('loadBetweenMessagesAlert')) {
+                            const alertDiv = document.createElement('div');
+                            alertDiv.id = 'loadBetweenMessagesAlert';
+                            alertDiv.className = 'alert alert-info text-center my-2';
+                            alertDiv.style.cursor = 'pointer';
+                            alertDiv.innerHTML = `
+    ${window.translations.between_messages_alert.replace(':count', `<strong>${gapCount}</strong>`)}
+
+`;
+                            messageElement.insertAdjacentElement('afterend', alertDiv);
+                        }
+
+                        setTimeout(() => {
+                            messageElement.classList.remove('bg-warning');
+                        }, 3000);
+                    }
+                }
+            });
+        </script>
+    @endpush
+    @push('scripts')
+        <script>
+            //Code js of Search message
+            const storageUrl = "{{ asset('storage') }}/";
+            const defaultUserPhoto = "{{ asset('assets/images/dcs.jfif') }}";
+
+            const translations = {
+                noResults: "{{ trans('messenger::text.no_matching_messages') }}",
+                searchError: "{{ trans('messenger::text.search_error') }}"
+            };
+
+            const searchInput = document.getElementById('conversationSearchInput');
+            const clearBtn = document.getElementById('clearConversationSearch');
+            const messageSearchResults = document.getElementById('messageSearchResults');
+            const messageResultsList = document.getElementById('messageResultsList');
+
+            let debounceTimeout = null;
+
+            function filterConversations(query) {
+                document.querySelectorAll('.conversation-item').forEach(item => {
+                    const name = (item.dataset.name || '').toLowerCase();
+                    const phone = (item.dataset.phone || '').toLowerCase();
+                    const message = (item.dataset.message || '').toLowerCase();
+                    const file = (item.dataset.file || '').toLowerCase();
+
+                    const matches = name.includes(query) || phone.includes(query) || message.includes(query) || file
+                        .includes(query);
+                    item.style.display = matches ? 'block' : 'none';
+                });
+            }
+
+            function clearSearch() {
+                searchInput.value = '';
+                filterConversations('');
+                messageResultsList.innerHTML = '';
+                messageSearchResults.classList.add('d-none');
+                clearBtn.classList.add('d-none');
+            }
+
+            function performSearch(query) {
+                if (query.length <= 2) {
+                    messageResultsList.innerHTML = '';
+                    messageSearchResults.classList.add('d-none');
+                    return;
+                }
+
+                fetch(`/msg/messages/search?q=${encodeURIComponent(query)}`)
+                    .then(res => res.json())
+                    .then(messages => {
+                        messageResultsList.innerHTML = '';
+
+                        if (messages.length > 0) {
+                            messages.forEach(msg => {
+                                const otherUser = msg.other_user;
+                                const createdAt = new Date(msg.created_at);
+                                const formattedDate = createdAt.toLocaleDateString('en-GB');
+
+                                const photoUrl = otherUser.profile_photo_path ?
+                                    (otherUser.profile_photo_path.startsWith('http') ?
+                                        otherUser.profile_photo_path :
+                                        storageUrl + otherUser.profile_photo_path) :
+                                    defaultUserPhoto;
+
+                                const fileInfo = msg.files.length > 0 ?
+                                    `<br><small class="text-muted">${msg.files.map(f => f.file_name).join(', ')}</small>` :
+                                    '';
+
+                                const msgtype = msg.files.length > 0 ? fileInfo :
+                                    `<br><small class="text-muted">${msg.message}</small>`;
+
+                                const messageHtml = `
+                            <a href="/msg/conversation/${msg.encrypted_conversation_id}?message_id=${msg.encrypted_id}" class="list-group-item list-group-item-action">
+                                <div class="d-flex align-items-center">
+                                    <img src="${photoUrl}" alt="${otherUser.name}" class="rounded-circle me-3" style="width:40px; height:40px; object-fit:cover;">
+                                    <div>
+                                        <strong>${otherUser.name}</strong>
+                                        ${msgtype}
+                                        <div><small class="text-muted">${formattedDate}</small></div>
+                                    </div>
+                                </div>
+                            </a>`;
+                                messageResultsList.innerHTML += messageHtml;
+                            });
+
+                            messageSearchResults.classList.remove('d-none');
+                        } else {
+                            messageResultsList.innerHTML = `<p class="text-muted p-2">${translations.noResults}</p>`;
+                            messageSearchResults.classList.remove('d-none');
+                        }
+                    })
+                    .catch(() => {
+                        messageResultsList.innerHTML = `<p class="text-danger p-2">${translations.searchError}</p>`;
+                        messageSearchResults.classList.remove('d-none');
+                    });
+            }
+
+            // استماع لكتابة المستخدم مع تأخير
+            searchInput.addEventListener('input', () => {
+                const query = searchInput.value.trim().toLowerCase();
+
+                filterConversations(query);
+
+                if (query.length > 0) {
+                    clearBtn.classList.remove('d-none');
+                } else {
+                    clearBtn.classList.add('d-none');
+                    messageSearchResults.classList.add('d-none');
+                    messageResultsList.innerHTML = '';
+                }
+
+                if (debounceTimeout) clearTimeout(debounceTimeout);
+                debounceTimeout = setTimeout(() => {
+                    performSearch(query);
+                }, 300);
+            });
+
+            clearBtn.addEventListener('click', () => {
+                clearSearch();
+            });
+        </script>
+    @endpush
 
 
     @stack('pdf_preview')
@@ -177,4 +555,5 @@
             });
         </script>
     @endonce
+    @stack('scripts')
 @endsection

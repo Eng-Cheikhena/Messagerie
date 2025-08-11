@@ -5,11 +5,20 @@ use Dcs\Messenger\Http\Controllers\ConversationController;
 use Dcs\Messenger\Http\Controllers\MessageController;
 
 Route::middleware(['web', 'auth'])->group(function () {
-    Route::get('/msg/conversation/{id}', [ConversationController::class, 'get']);
+    Route::get('/msg/conversations', [ConversationController::class, 'index'])->name('msg.conversations.index');
+    Route::get('/msg/available-users', [ConversationController::class, 'availableUsers'])
+        ->name('msg.conversation.availableUsers');
+    Route::get('/msg/messages/search', [ConversationController::class, 'searchMessages'])->name('msg.messages.search');
+    Route::get('/msg/conversation/start/{userId}', [ConversationController::class, 'startConversation'])
+        ->name('msg.conversation.start');
+    // Route::get('/msg/conversation/list', [ConversationController::class, 'MyConversations']);
+    Route::get('/msg/conversation/{crypted_id}', [ConversationController::class, 'get'])->name('msg.conversation.get');
     Route::post('/msg/send', [MessageController::class, 'storeMessage']);
     Route::get('/msg/load-more/{conversationId}', [ConversationController::class, 'loadMore']);
+    Route::get('/msg/load-between/{conversationId}', [ConversationController::class, 'loadMoreBetween']);
     Route::post('/msg/mark-seen', [MessageController::class, 'markSeen'])->name('msg.markSeen');
     Route::post('/msg/mark-delivered', [MessageController::class, 'markDelivered'])->name('msg.markDelivered');
+    Route::get('msg/conversations/load-more-conversation', [ConversationController::class, 'loadMoreConversations'])->name('msg.conversation.loadmore');
+    Route::get('msg/load-more-users', [ConversationController::class, 'loadMoreUsers'])->name('msg.load.more.users');
 
 });
-

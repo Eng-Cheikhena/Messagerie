@@ -1,6 +1,7 @@
 <?php
 
 namespace Dcs\Messenger\Http\Controllers;
+
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +15,7 @@ use Dcs\Messenger\Models\MsgFilesType;
 use Dcs\Messenger\Models\MsgMessagesFile;
 use Dcs\Messenger\Events\MessageDeliveredEvent;
 use Dcs\Messenger\Events\MessageSeenEvent;
+use Dcs\Messenger\Events\MessageUnseen;
 use Illuminate\Support\Facades\Log;
 
 class MessageController extends Controller
@@ -49,13 +51,25 @@ class MessageController extends Controller
     {
         $user = Auth::user();
 
-        $allowedMimes = MsgFilesType::pluck('mimes')
-            ->flatMap(function ($mimes) {
-                return explode(',', $mimes);
-            })
-            ->map(function ($mime) {
-                return trim($mime);
-            })
+        $selectedType = $request->input('selected_type');
+
+        // إذا لم يتم تحديد نوع، نحاول تعيين نوع افتراضي إذا كانت الرسالة نصية فقط
+        if (!$selectedType) {
+            if ($request->has('message') && !$request->hasFile('files')) {
+                $selectedType = 'document'; // افتراضي للنصوص
+            } else {
+                return response()->json(['error' => 'نوع الملف مطلوب.'], 422);
+            }
+        }
+
+        $type = MsgFilesType::where('Libelle', $selectedType)->first();
+        if (!$type) {
+            return response()->json(['error' => 'نوع الملف غير صالح.'], 422);
+        }
+
+        // الميمات المسموحة لهذا النوع فقط
+        $allowedMimes = collect(explode(',', $type->mimes))
+            ->map(fn($mime) => trim($mime))
             ->unique()
             ->values()
             ->all();
@@ -63,7 +77,13 @@ class MessageController extends Controller
         $data = $request->validate([
             'msg_conversation_id' => 'required|integer',
             'message' => 'nullable|string|max:1000',
-            'files.*' => 'nullable|file|mimetypes:' . implode(',', $allowedMimes) . '|max:10240',
+            'selected_type' => 'required|string|in:image,document,audio',
+            'files.*' => [
+                'nullable',
+                'file',
+                'mimetypes:' . implode(',', $allowedMimes),
+                'max:' . $type->max_size,
+            ],
         ]);
 
         $conversation = Conversation::findOrFail($data['msg_conversation_id']);
@@ -72,11 +92,11 @@ class MessageController extends Controller
             $user->id !== $conversation->sender_sys_user_id &&
             $user->id !== $conversation->receiver_sys_user_id
         ) {
-            return response()->json(['error' => 'Unauthorized sender.'], 403);
+            return response()->json(['error' => 'غير مصرح لك بإرسال هذه الرسالة.'], 403);
         }
 
         if (empty($data['message']) && !$request->hasFile('files')) {
-            return response()->json(['error' => 'You must send a message or upload at least one file.'], 422);
+            return response()->json(['error' => 'يجب كتابة رسالة أو إرفاق ملف.'], 422);
         }
 
         $data['from'] = $user->id;
@@ -94,7 +114,7 @@ class MessageController extends Controller
                 $size = $file->getSize();
                 $mime = $file->getMimeType();
 
-                $type = MsgFilesType::where('mimes', 'LIKE', "%$mime%")->first();
+                $fileType = MsgFilesType::where('mimes', 'LIKE', "%$mime%")->first();
                 $path = $file->store('msg_uploads', 'public');
 
                 MsgMessagesFile::create([
@@ -103,7 +123,7 @@ class MessageController extends Controller
                     'file_location' => $path,
                     'file_size' => $size,
                     'file_extension' => $extension,
-                    'msg_files_type_id' => $type ? $type->id : null,
+                    'msg_files_type_id' => $fileType?->id,
                     'file_mime' => $mime,
                 ]);
 
@@ -120,6 +140,7 @@ class MessageController extends Controller
         $message->load('files');
 
         broadcast(new NewMessageEvent($message));
+        event(new MessageUnseen($conversation->id, $message->to, $message));
 
         return response()->json([
             'id' => $message->id,
@@ -129,9 +150,7 @@ class MessageController extends Controller
             'to' => $message->to,
             'files' => $filesData,
             'seen' => (bool)$message->seen,
-            'delivered_at' => $message->delivered_at ? $message->delivered_at->toDateTimeString() : null,
+            'delivered_at' => $message->delivered_at?->toDateTimeString(),
         ]);
     }
-
-
 }

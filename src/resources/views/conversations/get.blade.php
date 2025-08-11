@@ -7,6 +7,9 @@
     <div class="container">
         @php
             $otherUser = Auth::id() === $conversation->sender_id ? $conversation->receiver : $conversation->sender;
+            $photo = $otherUser->profile_photo_path ?? null;
+            $isExternal = $photo && Str::startsWith($photo, ['http://', 'https://']);
+            $photoUrl = $photo ? ($isExternal ? $photo : asset('storage/' . $photo)) : asset('assets/images/dcs.jfif');
         @endphp
 
         <h3 class="mb-4">
@@ -19,15 +22,21 @@
         <div class="card shadow-sm mb-3">
             <div class="card-body chat-container overflow-auto" id="chatBox" style="max-height: 500px;">
                 <div id="messagesContainer">
+                    <div id="loadMoreWrapper" class="text-center my-2">
+                        <button id="loadMoreBtn"
+                            class="btn btn-secondary btn-sm">{{ trans('messenger::text.loadmore') }}</button>
+                    </div>
                     @foreach ($messages as $msg)
                         @php $isMine = $authUser->id === $msg->from; @endphp
                         <div class="d-flex {{ $isMine ? 'justify-content-end' : 'justify-content-start' }} mb-3"
                             id="msg-{{ $msg->id }}">
                             <div class="{{ $isMine ? 'text-end' : 'text-start' }}">
                                 {{-- User Avatar (for receiver messages) --}}
+
                                 @if (!$isMine)
                                     <div class="mb-1">
-                                        <img src="/assets/images/dcs.jfif" alt="User" class="rounded-circle me-2"
+                                        <img src="{{ $photoUrl }}" alt="{{ $otherUser->name }}"
+                                            class="rounded-circle me-2"
                                             style="width: 40px; height: 40px; object-fit: cover;">
                                     </div>
                                 @endif
@@ -150,6 +159,7 @@
                         </div>
                     @endforeach
                 </div>
+
             </div>
         </div>
 
@@ -168,22 +178,23 @@
                         <i class="la la-paperclip"></i>
                     </button>
 
-                    <!-- Hidden File Input -->
+                    <!-- Hidden File Input + Selected Type -->
                     <input type="file" id="fileInput" name="files[]" class="d-none" multiple>
+                    <input type="hidden" name="selected_type" id="selectedType" value="">
+
                     <!-- File Type Popup -->
-                    <div id="fileTypePopup" class="popup d-none position-absolute bg-white border p-3 shadow rounded"
-                        style="z-index:9999; width: 260px; bottom: 100%; left: 90%; transform: translateX(-50%); margin-bottom: 10px;">
+                    <div id="fileTypePopup" class="popup d-none file-popup-green">
                         <div class="d-flex flex-column">
                             @foreach ($MimesFromDB as $fileType)
                                 <div class="d-flex align-items-center mb-2">
-                                    <i class="{{ $fileType->icon }} file-icon btn btn-success me-2"
-                                        data-mimes="{{ $fileType->mimes }}" style="font-size: 1.5rem; cursor: pointer;"
-                                        title="{{ $fileType->Libelle }}"></i>
+                                    <i class="{{ $fileType->icon }} file-icon me-2" data-mimes="{{ $fileType->mimes }}"
+                                        title="{{ strtolower($fileType->Libelle) }}"></i>
                                     <span class="small">{{ $fileType->Libelle }}</span>
                                 </div>
                             @endforeach
                         </div>
                     </div>
+
                     <!-- Audio Buttons -->
                     <button type="button" class="btn btn-success" id="startRecording"
                         title="{{ trans('messenger::text.Audio-recordings') }}">
@@ -193,12 +204,12 @@
                         title="{{ trans('messenger::text.Audio-stop') }}">
                         <i class="la la-pause"></i>
                     </button>
+
                     <!-- Send Button -->
                     <button type="submit" class="btn btn-success" id="sendButton"
                         title="{{ trans('messenger::text.send') }}">
-                        <i class="la la-location-arrow"></i>
+                        <i class="las la-paper-plane"></i>
                     </button>
-
 
                 </div>
 
@@ -222,7 +233,7 @@
             {{ auth()->id() === $conversation->sender_sys_user_id ? $conversation->receiver_sys_user_id : $conversation->sender_sys_user_id }};
         let authUserId = {{ auth()->id() }};
         let offset = {{ $messages->count() }};
-        let isLoading = false;
+        // let isLoading = false;
         let selectedFiles = [];
         let mediaRecorder, audioChunks = [];
         const $chatBox = $('#chatBox');
@@ -393,8 +404,8 @@
         <div class="d-flex ${justifyClass} mb-3" id="msg-${msg.id}">
             <div class="${textAlignClass}">
                 ${!isMine ? `<div class="mb-1">
-                                                                                                                                                                                                                                                                                                                                    <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
-                                                                                                                                                                                                                                                                                                                                </div>` : ''}
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            </div>` : ''}
 
                 ${msg.message ? `<div class="${bubbleClass}">${msg.message}</div>` : ''}
                 ${filesHtml}
@@ -416,15 +427,67 @@
         }
 
 
+        $(document).ready(function() {
+            const $messageInput = $('#messageInput');
+            const $startRecording = $('#startRecording');
+            const $triggerFilePopup = $('#triggerFilePopup');
+
+            // لما المستخدم يكتب نص -> تعطيل أزرار التسجيل والملفات
+            $messageInput.on('input', function() {
+                if ($(this).val().trim() !== '') {
+                    $startRecording.prop('disabled', true);
+                    $triggerFilePopup.prop('disabled', true);
+                } else {
+                    $startRecording.prop('disabled', false);
+                    $triggerFilePopup.prop('disabled', false);
+                }
+            });
+
+            // لما يضغط زر التسجيل -> تعطيل الحقل النصي وزر الملفات
+            $startRecording.on('click', function() {
+                if (!$messageInput.prop('disabled')) {
+                    $messageInput.prop('disabled', true).val('');
+                    $triggerFilePopup.prop('disabled', true);
+                }
+            });
+
+            // لما يضغط زر الملفات -> تعطيل الحقل النصي وزر التسجيل
+            $triggerFilePopup.on('click', function() {
+                if (!$messageInput.prop('disabled')) {
+                    $messageInput.prop('disabled', true).val('');
+                    $startRecording.prop('disabled', true);
+                }
+            });
+
+            // عند إرسال الرسالة -> إعادة تفعيل كل شيء
+            $replyForm.on('submit', function() {
+                $messageInput.prop('disabled', false);
+                $startRecording.prop('disabled', false);
+                $triggerFilePopup.prop('disabled', false);
+            });
+        });
+
+
+
         $('#triggerFilePopup').on('click', () => {
             $('#fileTypePopup').toggleClass('d-none');
         });
 
         $('.file-icon').on('click', function() {
-            $fileInput.attr('accept', $(this).data('mimes'));
+            const mimes = $(this).data('mimes');
+            const type = $(this).attr('title'); // image / document / audio
+
+            // تعيين أنواع الملفات المسموحة
+            $fileInput.attr('accept', mimes);
+
+            // تخزين نوع الملف في الحقل المخفي
+            $('#selectedType').val(type.toLowerCase());
+
+            // إغلاق النافذة وفتح مستعرض الملفات
             $('#fileTypePopup').addClass('d-none');
             $fileInput.click();
         });
+
 
         $(document).on('click', function(e) {
             const $popup = $('#fileTypePopup');
@@ -548,20 +611,41 @@
                     $messageInput.removeClass('is-invalid');
                 }, 3000);
                 alert('{{ __('messenger::text.empty-message') }}');
-
                 return;
             }
 
             const $sendButton = $('#sendButton');
             const $sendIcon = $sendButton.find('i');
 
-            $sendButton.prop('disabled', true); // يمنع النقر
+            $sendButton.prop('disabled', true);
             $sendIcon.removeClass('bi-send-fill').addClass('spinner-border spinner-border-sm');
 
             const formData = new FormData();
-            formData.append('msg_conversation_id', conversationId); // Use constant conversationId
+            formData.append('msg_conversation_id', conversationId);
             formData.append('message', messageText);
             formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
+
+            // اختيار نوع الملف بناءً على المحتوى
+            let selectedType = $('#selectedType').val();
+
+            if (!selectedType) {
+                if (voiceFile) {
+                    selectedType = 'audio';
+                } else if (selectedFiles.length > 0) {
+                    const mime = selectedFiles[0].type;
+                    if (mime.startsWith('image/')) {
+                        selectedType = 'image';
+                    } else if (mime.startsWith('audio/')) {
+                        selectedType = 'audio';
+                    } else {
+                        selectedType = 'document';
+                    }
+                } else if (messageText.trim()) {
+                    selectedType = 'document';
+                }
+            }
+
+            formData.append('selected_type', selectedType);
 
             if (voiceFile) formData.append('files[]', voiceFile);
             selectedFiles.forEach(file => formData.append('files[]', file));
@@ -574,10 +658,9 @@
                 processData: false,
                 success: function(data) {
                     $replyForm.trigger('reset');
-                    $('#messageInput').val(''); // Ensure message input is cleared
+                    $('#messageInput').val('');
                     $('#filePreview').empty();
-                    $('#audioPreviewContainer').addClass('d-none').find('audio').attr('src',
-                        '');
+                    $('#audioPreviewContainer').addClass('d-none').find('audio').attr('src', '');
                     $replyForm.removeData('voiceFile');
                     $fileInput.val('');
                     selectedFiles = [];
@@ -590,79 +673,27 @@
                     $sendIcon.removeClass('spinner-border spinner-border-sm').addClass('bi-send-fill');
                 },
                 error: function(xhr) {
-                    console.error('=== Details of error===');
-                    console.error('Status (Status):', xhr.status);
-                    console.error(' Plaintext:', xhr.responseText);
-                    console.error('JSON Response:', xhr.responseJSON);
-                    console.error('Headers:', xhr.getAllResponseHeaders());
-
                     let errorMessage = '{{ __('messenger::text.errorMessage') }}';
 
                     if (xhr.status === 422) {
                         if (xhr.responseJSON && xhr.responseJSON.errors) {
-                            errorMessage = ' {{ __('messenger::text.data-error') }} ' + Object.values(
-                                xhr
-                                .responseJSON.errors).flat().join(', ');
+                            errorMessage = '{{ __('messenger::text.data-error') }} ' +
+                                Object.values(xhr.responseJSON.errors).flat().join(', ');
+                        } else if (xhr.responseJSON && xhr.responseJSON.error) {
+                            errorMessage = xhr.responseJSON.error;
                         }
                     } else if (xhr.status === 403) {
-                        errorMessage = ' {{ __('messenger::text.Unauthorized') }} ';
+                        errorMessage = '{{ __('messenger::text.Unauthorized') }}';
                     } else if (xhr.status === 404) {
                         errorMessage = '{{ __('messenger::text.conversation_not_found') }}';
                     } else if (xhr.status === 500) {
-                        errorMessage =
-                            ' {{ __('messenger::text.server_error') }}';
-                    } else if (xhr.responseJSON && xhr.responseJSON.error) {
-                        errorMessage = xhr.responseJSON.error;
+                        errorMessage = '{{ __('messenger::text.server_error') }}';
                     }
 
                     alert(errorMessage);
                 }
             });
         });
-
-        // // --- Infinite Scroll (Load More) ---
-        // let lastMessageId = $('.message-bubble').first().closest('[id^="msg-"]').attr('id')?.replace('msg-', '');
-
-        // $('#chatBox').on('scroll', function() {
-        //     const chatBox = $('#chatBox');
-
-        //     if (chatBox.scrollTop() <= 50 && !isLoading) {
-        //         isLoading = true;
-
-        //         const previousScrollHeight = chatBox[0].scrollHeight;
-
-        //         $.ajax({
-        //             url: `/msg/load-more/${conversationId}`,
-        //             method: 'GET',
-        //             data: {
-        //                 before_id: lastMessageId,
-        //             },
-        //             success: function(data) {
-        //                 if (data.length === 0) {
-        //                     isLoading = false;
-        //                     return;
-        //                 }
-
-        //                 const previousScrollTop = chatBox.scrollTop();
-
-        //                 data.forEach(msg => {
-        //                     renderMessage(msg, true); // prepend
-        //                 });
-
-        //                 lastMessageId = data[0].id;
-
-        //                 const newScrollHeight = chatBox[0].scrollHeight;
-        //                 const scrollDifference = newScrollHeight - previousScrollHeight;
-
-        //                 chatBox.scrollTop(previousScrollTop + scrollDifference);
-
-        //                 isLoading = false;
-        //             },
-        //             error: function() {
-        //                 isLoading = false;
-        //             }
-        //         });
-        //     }
-        // });
     </script>
+
 @endsection
