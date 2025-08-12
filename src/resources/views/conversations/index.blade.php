@@ -58,7 +58,7 @@
                 @foreach ($conversations as $conv)
                     @php
                         $otherUser = $conv->sender->id === $user->id ? $conv->receiver : $conv->sender;
-                        $lastMessage = $conv->messages->last();
+                        $lastMessage = $conv->lastMessage;
 
                         $messageText = '';
                         if ($lastMessage && !empty($lastMessage->message)) {
@@ -93,7 +93,7 @@
 
                     <a href="{{ route('msg.conversation.get', $crypted_conv_id) }}"
                         class="list-group-item list-group-item-action conversation-item" data-id="{{ $crypted_conv_id }}"
-                        data-real-id="{{ $conv->id }}" data-last-message-date="{{ $conv->last_message_date }}"
+                        data-real-id="{{ $conv->id }}" data-last-message-date="{{ optional($lastMessage)->created_at }}"
                         data-name="{{ strtolower($otherUser->name ?? '') }}"
                         data-phone="{{ strtolower($otherUser->phone ?? '') }}" data-message="{{ $messageText }}"
                         data-file="{{ $fileNames }}">
@@ -180,7 +180,7 @@
 
     <script>
         /*code of loadmore conversations*/
-        const encryptedId = @json($crypted_conv_id);
+
         document.addEventListener('DOMContentLoaded', function() {
             const loadmoreConvbtn = document.getElementById('loadMoreConversationsBtn');
             const conversationList = document.getElementById('conversationList');
@@ -192,8 +192,7 @@
                 const lastMessageDate = lastConversation ? lastConversation.getAttribute(
                         'data-last-message-date') :
                     null;
-                console.log('lastConversation:', lastConversation)
-                console.log('lastMessageDate:', lastMessageDate);
+
                 if (!lastMessageDate) {
                     console.warn('lastMessageDate is null or undefined!');
                     return;
@@ -235,7 +234,7 @@
                                 (isExternal ? photo : `/storage/${photo}`) :
                                 `/assets/images/dcs.jfif`;
 
-                            const createdAt = conv.last_message?.created_at ?? '—';
+                            const createdAt = conv.last_message?.created_at ?? '';
                             const badge = conv.unseen_count > 0 ?
                                 `<span class="badge bg-danger rounded-pill align-self-center" title="${conv.unseen_count} رسالة غير مقروءة">${conv.unseen_count}</span>` :
                                 '';
@@ -247,6 +246,7 @@
                         <a href="/msg/conversation/${conv.id}"
                             class="list-group-item list-group-item-action conversation-item"
                             data-id="${conv.id}"
+                            data-last-message-date="${createdAt}"
                             data-name="${otherUser.name.toLowerCase()}"
                             data-phone="${otherUser.phone.toLowerCase()}"
                             data-message="${messageText}"

@@ -44,6 +44,7 @@ return [
     'load_more_conversations' => 'تحميل المزيد من المحادثات',
     'no_message' => 'لا توجد رسالة',
     'now' => 'الآن',
+    'no_conversations' => 'لا توجد محادثات.',
 
 
 ];

@@ -11,7 +11,6 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('/msg/messages/search', [ConversationController::class, 'searchMessages'])->name('msg.messages.search');
     Route::get('/msg/conversation/start/{userId}', [ConversationController::class, 'startConversation'])
         ->name('msg.conversation.start');
-    // Route::get('/msg/conversation/list', [ConversationController::class, 'MyConversations']);
     Route::get('/msg/conversation/{crypted_id}', [ConversationController::class, 'get'])->name('msg.conversation.get');
     Route::post('/msg/send', [MessageController::class, 'storeMessage']);
     Route::get('/msg/load-more/{conversationId}', [ConversationController::class, 'loadMore']);
@@ -20,5 +19,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::post('/msg/mark-delivered', [MessageController::class, 'markDelivered'])->name('msg.markDelivered');
     Route::get('msg/conversations/load-more-conversation', [ConversationController::class, 'loadMoreConversations'])->name('msg.conversation.loadmore');
     Route::get('msg/load-more-users', [ConversationController::class, 'loadMoreUsers'])->name('msg.load.more.users');
+    Route::get('/msg/pending/{conversationId}', [MessageController::class, 'getPendingMessages']);
+
 
 });

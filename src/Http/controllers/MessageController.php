@@ -17,6 +17,7 @@ use Dcs\Messenger\Events\MessageDeliveredEvent;
 use Dcs\Messenger\Events\MessageSeenEvent;
 use Dcs\Messenger\Events\MessageUnseen;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Crypt;
 
 class MessageController extends Controller
 {
@@ -46,6 +47,26 @@ class MessageController extends Controller
 
         return response()->json(['status' => 'seen']);
     }
+
+
+    public function getPendingMessages($conversationId)
+    {
+        $user = Auth::user();
+        try {
+            $conversationId = Crypt::decryptString($conversationId);
+
+            $messages = MsgMessage::where('conversation_id', $conversationId)
+                ->where('receiver_id', $user)
+                ->whereNull('delivered_at')
+                ->get();
+
+            return response()->json($messages);
+        } catch (\Exception $e) {
+            return response()->json(['error' => $e->getMessage()], 500);
+        }
+    }
+
+
 
     public function storeMessage(Request $request)
     {

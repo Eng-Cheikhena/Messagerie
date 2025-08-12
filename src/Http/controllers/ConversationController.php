@@ -157,11 +157,9 @@ class ConversationController extends Controller
                 'receiver',
                 'messages.files.type'
             ])
-            ->withCount(['messages as last_message_date' => function ($query) {
-                $query->select(DB::raw('MAX(created_at)'));
-            }])
-            ->orderByDesc('last_message_date')
-            ->take(10)
+            ->withMax('messages', 'created_at')  // هنا نحصل على آخر تاريخ رسالة لكل محادثة
+            ->orderByDesc('messages_max_created_at') // ترتيب حسب أحدث رسالة لكل محادثة
+            ->take(30)
             ->get()
             ->map(function ($conv) {
                 $conv->lastMessage = $conv->messages->sortByDesc('created_at')->first();
@@ -171,6 +169,7 @@ class ConversationController extends Controller
                     ->count();
                 return $conv;
             });
+
 
         return view('messenger::conversations.index', [
             'user' => $this->user,
@@ -182,7 +181,7 @@ class ConversationController extends Controller
     public function loadMoreConversations(Request $request)
     {
         $lastDate = $request->input('last_created_at');
-        $perPage = 10;
+        $perPage = 30;
 
         $query = Conversation::where(function ($query) {
             $query->where('sender_id', $this->user->id)
@@ -294,7 +293,7 @@ class ConversationController extends Controller
     {
         $currentUserId = $this->user->id;
         $lastId = $request->input('last_id'); // آخر ID تم تحميله
-        $perPage = 1;
+        $perPage = 30;
 
         $query = SysUser::where('id', '!=', $currentUserId)
             ->select('id', 'name', 'phone', 'profile_photo_path')
@@ -339,10 +338,11 @@ class ConversationController extends Controller
         })->first();
 
         if (!$conversation) {
-            // إذا لم توجد محادثة، أنشئ واحدة جديدة
             $conversation = Conversation::create([
                 'sender_id' => $authUser->id,
                 'receiver_id' => $userId,
+                'sender_sys_user_id' => $authUser->id, // أو القيمة الصحيحة حسب نظامك
+                'receiver_sys_user_id' => $userId,     // أو القيمة الصحيحة حسب نظامك
             ]);
         }
 

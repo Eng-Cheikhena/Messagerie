@@ -46,6 +46,7 @@ return [
     'load_more_conversations' => 'Charger plus de conversations',
     'no_message' => 'Aucun message',
     'now' => 'Maintenant',
+    'no_conversations' => 'Aucune conversation trouvée.',
 
 
 ];

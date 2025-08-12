@@ -186,8 +186,8 @@
                     <div id="fileTypePopup" class="popup d-none file-popup-green">
                         <div class="d-flex flex-column">
                             @foreach ($MimesFromDB as $fileType)
-                                <div class="d-flex align-items-center mb-2">
-                                    <i class="{{ $fileType->icon }} file-icon me-2" data-mimes="{{ $fileType->mimes }}"
+                                <div class="d-flex align-items-center mb-2 gap-3">
+                                    <i class="{{ $fileType->icon }} file-icon" data-mimes="{{ $fileType->mimes }}"
                                         title="{{ strtolower($fileType->Libelle) }}"></i>
                                     <span class="small">{{ $fileType->Libelle }}</span>
                                 </div>
@@ -215,8 +215,14 @@
 
                 <!-- Audio Preview -->
                 <div id="audioPreviewContainer" class="mb-2 d-none">
-                    <audio id="audioPreview" controls class="w-100"></audio>
+                    <div class="d-flex align-items-center mb-2">
+                        <audio id="audioPreview" controls class="flex-grow-1"></audio>
+                        <button type="button" class="btn btn-sm btn-danger ms-2" id="deleteRecording">
+                            <i class="la la-trash"></i>
+                        </button>
+                    </div>
                 </div>
+
             </form>
         @else
             <div class="alert alert-warning">{{ trans('messenger::text.Unauthorized') }}</div>
@@ -404,8 +410,8 @@
         <div class="d-flex ${justifyClass} mb-3" id="msg-${msg.id}">
             <div class="${textAlignClass}">
                 ${!isMine ? `<div class="mb-1">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            </div>` : ''}
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            </div>` : ''}
 
                 ${msg.message ? `<div class="${bubbleClass}">${msg.message}</div>` : ''}
                 ${filesHtml}
@@ -469,9 +475,11 @@
 
 
 
-        $('#triggerFilePopup').on('click', () => {
+        $('#triggerFilePopup').on('click', function(e) {
+            e.stopPropagation(); // يمنع حدث الكليك من الوصول لحدث إغلاق البوب أب
             $('#fileTypePopup').toggleClass('d-none');
         });
+
 
         $('.file-icon').on('click', function() {
             const mimes = $(this).data('mimes');
@@ -494,11 +502,13 @@
             if (
                 !$popup.is(e.target) &&
                 !$popup.has(e.target).length &&
-                !$('#triggerFilePopup').is(e.target)
+                !$('#triggerFilePopup').is(e.target) &&
+                $('#triggerFilePopup').has(e.target).length === 0
             ) {
                 $popup.addClass('d-none');
             }
         });
+
 
         // --- File Input & Preview ---
         $fileInput.on('change', function() {
@@ -597,6 +607,13 @@
                 $('#startRecording').removeClass('d-none');
             }
         });
+
+        $('#deleteRecording').on('click', function() {
+            $('#audioPreview').attr('src', '');
+            $('#audioPreviewContainer').addClass('d-none');
+            voiceFile = null; // إذا كنت تستخدم متغير voiceFile
+        });
+
 
         // --- Message Sending ---
         $replyForm.on('submit', function(e) {

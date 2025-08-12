@@ -61,7 +61,6 @@
             message_attente = [];
         }
 
-
         function markMessageAsDelivered(messageId) {
             axios.post('/msg/mark-delivered', {
                 message_id: messageId
@@ -86,6 +85,7 @@
                     isReceiverOnline = true;
                     console.log('Receiver joined');
                     handlePendingMessages()
+
                 }
             })
             .leaving((user) => {
