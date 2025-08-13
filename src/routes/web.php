@@ -20,6 +20,8 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('msg/conversations/load-more-conversation', [ConversationController::class, 'loadMoreConversations'])->name('msg.conversation.loadmore');
     Route::get('msg/load-more-users', [ConversationController::class, 'loadMoreUsers'])->name('msg.load.more.users');
     Route::get('/msg/pending/{conversationId}', [MessageController::class, 'getPendingMessages']);
+    Route::get('/msg/search-users', [MessageController::class, 'searchUsers'])->name('msg.search-users');
+
 
 
 });

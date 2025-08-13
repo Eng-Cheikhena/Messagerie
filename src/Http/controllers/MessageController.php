@@ -49,25 +49,6 @@ class MessageController extends Controller
     }
 
 
-    public function getPendingMessages($conversationId)
-    {
-        $user = Auth::user();
-        try {
-            $conversationId = Crypt::decryptString($conversationId);
-
-            $messages = MsgMessage::where('conversation_id', $conversationId)
-                ->where('receiver_id', $user)
-                ->whereNull('delivered_at')
-                ->get();
-
-            return response()->json($messages);
-        } catch (\Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 500);
-        }
-    }
-
-
-
     public function storeMessage(Request $request)
     {
         $user = Auth::user();

@@ -32,7 +32,7 @@ return [
     'available_users' => 'Utilisateurs disponibles',
     'placeholder_search_users' => 'Rechercher par nom ou numéro...',
     'load_users' => 'Chargement des utilisateurs...',
-    'messages_results' => '  messages correspondantes',
+    'messages_results' => '  Messages & Conversations correspondantes',
     'failed_users' => 'Échec du chargement des utilisateurs, veuillez réessayer.',
     'open_user_modal' => 'Démarrer une nouvelle conversation',
     'unread_messages' => ':count messages non lus',

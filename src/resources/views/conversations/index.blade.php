@@ -154,8 +154,8 @@
 
 
     <script>
+        //code of moment js
         document.addEventListener('DOMContentLoaded', function() {
-            // إذا كانت اللغة عربية أو فرنسية فقط، وإلا تعيين 'en' بشكل افتراضي
             const localeToUse = (userLocale === 'ar' || userLocale === 'fr') ? userLocale : 'en';
 
             moment.locale(localeToUse);
@@ -173,7 +173,7 @@
 
             updateTimes();
 
-            setInterval(updateTimes, 60000); // تحديث كل دقيقة
+            setInterval(updateTimes, 60000); 
         });
     </script>
 

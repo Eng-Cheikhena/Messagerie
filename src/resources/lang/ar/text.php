@@ -31,7 +31,7 @@ return [
     'available_users' => 'المستخدمون المتاحون',
     'placeholder_search_users' => 'ابحث بالاسم أو الرقم...',
     'load_users' => 'جاري تحميل المستخدمين...',
-    'messages_results' => ' الرسائل المطابقة',
+    'messages_results' => ' الرسائل & المحادثات المطابقة',
     'open_user_modal' => 'بدء محادثة جديدة',
     'unread_messages' => ':count رسائل غير مقروءة',
     'no_matching_messages' => 'لا توجد رسائل مطابقة.',

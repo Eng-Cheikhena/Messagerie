@@ -38,6 +38,7 @@ class ConversationController extends Controller
         $id = Crypt::decrypt($crypted_id);
         $conversation = Conversation::findOrFail($id);
 
+        // التأكد أن المستخدم جزء من المحادثة
         if (
             $this->user->id !== $conversation->sender_sys_user_id &&
             $this->user->id !== $conversation->receiver_sys_user_id
@@ -48,12 +49,41 @@ class ConversationController extends Controller
         $messageId = request()->query('message_id');
         if ($messageId) {
             try {
-                $messageId = Crypt::decrypt($messageId); // 🔁 فك التشفير هنا
+                $messageId = Crypt::decrypt($messageId);
             } catch (\Exception $e) {
-                $messageId = null; // أو التعامل مع الخطأ
+                $messageId = null;
             }
         }
 
+        // الرسائل الغير مقروءة (من الطرف الآخر)
+        $unreadMessages = $conversation->messages()
+            ->where('from', '!=', $this->user->id)
+            ->where(function ($query) {
+                $query->whereNull('delivered_at')
+                    ->orWhere('seen', false);
+            })
+            ->pluck('id')
+            ->toArray();
+
+        // تحديث الرسائل عند فتح المحادثة
+        if (!empty($unreadMessages)) {
+            if (config('dcs.messenger.use_seen') == 1) {
+                $conversation->messages()
+                    ->whereIn('id', $unreadMessages)
+                    ->update([
+                        'seen' => true,
+                        'delivered_at' => now()
+                    ]);
+            } else {
+                $conversation->messages()
+                    ->whereIn('id', $unreadMessages)
+                    ->update([
+                        'delivered_at' => now()
+                    ]);
+            }
+        }
+
+        // جلب آخر 30 رسالة
         $messages = $conversation->messages()
             ->with('files')
             ->orderBy('created_at', 'desc')
@@ -62,9 +92,9 @@ class ConversationController extends Controller
             ->reverse()
             ->values();
 
-        $gapCount = 0; // المتغير الذي سنرسله للواجهة
+        $gapCount = 0;
 
-        // إذا كانت الرسالة المحددة غير موجودة في الـ 30 رسالة الأخيرة
+        // إذا كانت الرسالة المحددة غير موجودة في الـ 30 الأخيرة
         if ($messageId && !$messages->contains('id', $messageId)) {
             $specificMessage = $conversation->messages()
                 ->with('files')
@@ -72,10 +102,8 @@ class ConversationController extends Controller
                 ->first();
 
             if ($specificMessage) {
-                $messages->prepend($specificMessage); // نضيف الرسالة في بداية القائمة
-
-                // نحسب عدد الرسائل التي تفصل بين هذه الرسالة وأقدم رسالة في الـ 30
-                $oldestMessageIn30 = $messages->last(); // لأن الرسائل معكوسة
+                $messages->prepend($specificMessage);
+                $oldestMessageIn30 = $messages->last();
 
                 $gapCount = $conversation->messages()
                     ->where('created_at', '>', $specificMessage->created_at)
@@ -84,7 +112,7 @@ class ConversationController extends Controller
             }
         }
 
-        // إعداد الأيقونات حسب الحالة
+        // إعداد أيقونات الحالة
         $messages->map(function ($message) {
             if ($message->from === $this->user->id) {
                 if ($message->seen) {
@@ -106,6 +134,7 @@ class ConversationController extends Controller
 
         $MimesFromDB = MsgFilesType::select('id', 'icon', 'mimes', 'Libelle')->get();
         $oldestMessageDate = optional($messages->first())->created_at;
+
         return view('messenger::conversations.get', [
             'conversation' => $conversation,
             'user' => $this->user,
@@ -113,9 +142,11 @@ class ConversationController extends Controller
             'MimesFromDB' => $MimesFromDB,
             'gapCount' => $gapCount,
             'oldestMessageDate' => $oldestMessageDate,
-            'messageId' => $messageId, // نمرر معرف الرسالة المشفرة
+            'messageId' => $messageId,
+            'unreadMessageIds' => $unreadMessages // نرسلها للواجهة
         ]);
     }
+
 
     public function loadMore(Request $request, $conversationId)
     {
@@ -146,21 +177,32 @@ class ConversationController extends Controller
         return response()->json($messages);
     }
 
-    public function index()
+    public function index(Request $request)
     {
-        $conversations = Conversation::where(function ($query) {
-            $query->where('sender_id', $this->user->id)
+        $search = strtolower($request->input('search'));
+
+        $query = Conversation::where(function ($q) {
+            $q->where('sender_id', $this->user->id)
                 ->orWhere('receiver_id', $this->user->id);
         })
-            ->with([
-                'sender',
-                'receiver',
-                'messages.files.type'
-            ])
-            ->withMax('messages', 'created_at')  // هنا نحصل على آخر تاريخ رسالة لكل محادثة
-            ->orderByDesc('messages_max_created_at') // ترتيب حسب أحدث رسالة لكل محادثة
-            ->take(30)
-            ->get()
+            ->with(['sender', 'receiver', 'messages.files.type'])
+            ->withMax('messages', 'created_at')
+            ->orderByDesc('messages_max_created_at');
+
+        if ($search) {
+            $query->where(function ($q2) use ($search) {
+                $q2->whereHas('sender', function ($q) use ($search) {
+                    $q->whereRaw('LOWER(name) LIKE ?', ["%$search%"])
+                        ->orWhereRaw('LOWER(phone) LIKE ?', ["%$search%"]);
+                })
+                    ->orWhereHas('receiver', function ($q) use ($search) {
+                        $q->whereRaw('LOWER(name) LIKE ?', ["%$search%"])
+                            ->orWhereRaw('LOWER(phone) LIKE ?', ["%$search%"]);
+                    });
+            });
+        }
+
+        $conversations = $query->take(30)->get()
             ->map(function ($conv) {
                 $conv->lastMessage = $conv->messages->sortByDesc('created_at')->first();
                 $conv->unseenCount = $conv->messages
@@ -170,13 +212,16 @@ class ConversationController extends Controller
                 return $conv;
             });
 
+        // إذا الطلب Ajax → رجع JSON
+        if (request()->ajax()) {
+            return response()->json($conversations);
+        }
 
         return view('messenger::conversations.index', [
             'user' => $this->user,
             'conversations' => $conversations,
         ]);
     }
-
 
     public function loadMoreConversations(Request $request)
     {
@@ -292,22 +337,33 @@ class ConversationController extends Controller
     public function loadMoreUsers(Request $request)
     {
         $currentUserId = $this->user->id;
-        $lastId = $request->input('last_id'); // آخر ID تم تحميله
+        $lastId = $request->input('last_id');
+        $search = $request->input('search'); // النص الذي نبحث عنه
         $perPage = 30;
 
         $query = SysUser::where('id', '!=', $currentUserId)
             ->select('id', 'name', 'phone', 'profile_photo_path')
             ->orderByDesc('id');
 
-        if ($lastId) {
-            $query->where('id', '<', $lastId); // تحميل مستخدمين أقدم من هذا الـ ID
+        if ($search) {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('phone', 'like', "%{$search}%");
+            });
+        }
+
+        if ($lastId && !$search) {
+            $query->where('id', '<', $lastId);
         }
 
         $users = $query->take($perPage)->get();
 
-        $hasMore = SysUser::where('id', '!=', $currentUserId)
-            ->where('id', '<', optional($users->last())->id)
-            ->exists();
+        $hasMore = false;
+        if (!$search) {
+            $hasMore = SysUser::where('id', '!=', $currentUserId)
+                ->where('id', '<', optional($users->last())->id)
+                ->exists();
+        }
 
         $users = $users->map(function ($user) {
             return [
@@ -323,6 +379,8 @@ class ConversationController extends Controller
             'has_more' => $hasMore,
         ]);
     }
+
+
 
     public function startConversation($userId)
     {
