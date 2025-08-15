@@ -1,8 +1,9 @@
 @extends('messenger::layout')
 
-@section('page-title', __('messenger::text.my_conversations'))
+@section('page-title', __('messenger::text.mesconversations'))
 
 @section('page-content')
+    <button id="toggle-dark-mode">🌙/☀️</button>
     <div class="container mt-4">
         <h3 class="mb-4">{{ trans('messenger::text.mesconversations') }}</h3>
 
@@ -76,9 +77,20 @@
                         if (!$messagePreview && $lastMessage?->files->isNotEmpty()) {
                             $file = $lastMessage->files->first();
                             $type = $file->type;
+                            $colorClass = $lastMessage->status_color ?? 'text-secondary';
                             $messageIcon = $type
-                                ? '<i class="' . e($type->icon) . '" title="' . e($type->Libelle) . '"></i>'
-                                : '<i class="la la-file" title="' . e(trans('messenger::text.unknown_file')) . '"></i>';
+                                ? '<i class="' .
+                                    e($type->icon) .
+                                    ' ' .
+                                    $colorClass .
+                                    '" title="' .
+                                    e($type->Libelle) .
+                                    '"></i>'
+                                : '<i class="fa fa-file ' .
+                                    $colorClass .
+                                    '" title="' .
+                                    e(trans('messenger::text.unknown_file')) .
+                                    '"></i>';
                         }
 
                         $photo = $otherUser->profile_photo_path;
@@ -93,12 +105,13 @@
 
                     <a href="{{ route('msg.conversation.get', $crypted_conv_id) }}"
                         class="list-group-item list-group-item-action conversation-item" data-id="{{ $crypted_conv_id }}"
-                        data-real-id="{{ $conv->id }}" data-last-message-date="{{ optional($lastMessage)->created_at }}"
+                        data-real-id="{{ $conv->id }}"
+                        data-last-message-date="{{ optional($lastMessage)->created_at }}"
                         data-name="{{ strtolower($otherUser->name ?? '') }}"
                         data-phone="{{ strtolower($otherUser->phone ?? '') }}" data-message="{{ $messageText }}"
                         data-file="{{ $fileNames }}">
                         <div class="d-flex justify-content-between align-items-center">
-                            <div class="d-flex align-items-center me-3">
+                            <div class="d-flex align-items-center" style="margin-inline-end:8px;">
                                 <img src="{{ $photoUrl }}" alt="صورة {{ $otherUser->name }}"
                                     class="rounded-circle me-3" style="width: 50px; height: 50px; object-fit: cover;">
                             </div>
@@ -112,19 +125,27 @@
                                     </small>
                                 </div>
 
-
                                 <div class="text-muted small text-truncate" style="max-width: 100%;">
-                                    @if ($messagePreview)
-                                        {{ $messagePreview }}
-                                    @elseif ($messageIcon)
-                                        {!! $messageIcon !!}
+                                    @if ($lastMessage)
+                                        @if ($lastMessage->status_icon)
+                                            <i
+                                                class="las {{ $lastMessage->status_icon }} {{ $lastMessage->status_color }}"></i>
+                                        @endif
+
+                                        @if ($messagePreview)
+                                            {{ $messagePreview }}
+                                        @elseif ($messageIcon)
+                                            {!! $messageIcon !!}
+                                        @else
+                                            <em>{{ __('messenger::text.no_message') }}</em>
+                                        @endif
                                     @else
                                         <em>{{ __('messenger::text.no_message') }}</em>
                                     @endif
                                 </div>
                             </div>
                             @if ($conv->unseenCount > 0)
-                                <span class="badge bg-danger rounded-pill align-self-center"
+                                <span class="badge bg-success rounded-pill align-self-center"
                                     aria-label="{{ trans('messenger::text.unread_messages', ['count' => $conv->unseenCount]) }}"
                                     title="{{ trans('messenger::text.unread_messages', ['count' => $conv->unseenCount]) }}">
                                     {{ $conv->unseenCount }}
@@ -133,7 +154,16 @@
                                     <source src="{{ asset('storage/sounds/my-notification.wav') }}" type="audio/wav">
                                 </audio>
                             @endif
-
+                            <form method="POST" class="delete-conversation-form" data-id="{{ $crypted_conv_id }}"
+                                style="margin-left: 10px;">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="btn btn-sm btn-link text-danger p-0"
+                                    title="{{ __('messenger::text.delete_conversation_success') }}"
+                                    aria-label="{{ __('messenger::text.delete_conversation_success') }}">
+                                    <i class="las la-trash-alt la-lg"></i>
+                                </button>
+                            </form>
                         </div>
                     </a>
                 @endforeach
@@ -152,30 +182,6 @@
         <div class="list-group" id="messageResultsList"></div>
     </div>
 
-
-    <script>
-        //code of moment js
-        document.addEventListener('DOMContentLoaded', function() {
-            const localeToUse = (userLocale === 'ar' || userLocale === 'fr') ? userLocale : 'en';
-
-            moment.locale(localeToUse);
-
-            function updateTimes() {
-                document.querySelectorAll('.dynamic-time').forEach(el => {
-                    const timestamp = el.dataset.timestamp;
-                    if (timestamp) {
-                        el.textContent = moment(timestamp).fromNow();
-                    } else {
-                        el.textContent = '...';
-                    }
-                });
-            }
-
-            updateTimes();
-
-            setInterval(updateTimes, 60000); 
-        });
-    </script>
 
 
     <script>
@@ -288,117 +294,28 @@
 
     <script>
         /*code of  channel listen to unseenMessages*/
-
-        function saveConversationOrder() {
-            const container = document.getElementById('conversationList');
-            if (!container) return;
-            const ids = Array.from(container.children).map(el => el.dataset.realId);
-            localStorage.setItem('conversationOrder', JSON.stringify(ids));
-        }
-
-        function loadConversationOrder() {
-            const order = localStorage.getItem('conversationOrder');
-            if (!order) return;
-
-            const orderArray = JSON.parse(order);
-            const container = document.getElementById('conversationList');
-            if (!container) return;
-
-            orderArray.forEach(id => {
-                const el = container.querySelector(`a[data-real-id="${id}"]`);
-                if (el) {
-                    container.appendChild(el);
-                }
-            });
-        }
-
-        // بعد تحديث المحادثات (مثلاً بعد تطبيق الترتيب)
-        function LatestConversations() {
-            const container = document.getElementById('conversationList');
-            if (!container) return;
-
-            const items = Array.from(container.children);
-
-            items.sort((a, b) => {
-                return new Date(b.dataset.lastMessageDate) - new Date(a.dataset.lastMessageDate);
-            });
-
-            items.forEach(item => container.appendChild(item));
-
-            saveConversationOrder(); // خزّن الترتيب الجديد
-        }
-
         document.addEventListener('DOMContentLoaded', function() {
-            loadConversationOrder(); // استرجع ترتيب المحادثات عند تحميل الصفحة
-
             const userId = {{ auth()->id() }};
             const audio = document.getElementById('notificationSound');
-            const nowText = {!! json_encode(trans('messenger::text.now')) !!};
-            const noMessageTxt = {!! json_encode(trans('messenger::text.no_message')) !!};
 
             window.Echo.channel('user.' + userId)
                 .listen('.unseen.message', (e) => {
-                    const convId = e.conversationId;
+                    if (!e.conversationId) return;
 
-                    if (!convId) {
-                        console.warn("🚨 Conversation ID غير موجود في الحدث:", e);
-                        return;
-                    }
+                    // استدعاء الدالة الموحدة
+                    updateConversationUI({
+                        conversationId: e.conversationId,
+                        message: e.message,
+                        isIncoming: true
+                    });
 
-                    const convElement = document.querySelector(`a[data-real-id="${convId}"]`);
-
-                    if (convElement) {
-                        // تحديث عداد الرسائل غير المقروءة
-                        let badge = convElement.querySelector('.badge');
-                        if (badge) {
-                            let count = parseInt(badge.textContent.trim()) || 0;
-                            badge.textContent = count + 1;
-                        } else {
-                            const span = document.createElement('span');
-                            span.className = 'badge bg-danger rounded-pill align-self-center';
-                            span.textContent = '1';
-                            convElement.querySelector('.d-flex.justify-content-between')?.appendChild(span);
-                        }
-
-                        // تحديث وقت آخر رسالة
-                        const timeElem = convElement.querySelector('small.text-muted');
-                        if (timeElem && e.message.created_at) {
-                            timeElem.textContent = nowText;
-                            timeElem.setAttribute('title', e.message.created_at);
-                            convElement.dataset.lastMessageDate = e.message.created_at;
-                        }
-
-                        // تحديث معاينة آخر رسالة
-                        const previewElem = convElement.querySelector('.text-muted.small');
-                        if (previewElem) {
-                            if (e.message.message) {
-                                previewElem.textContent = e.message.message.length > 10 ? e.message.message
-                                    .substring(0, 10) + '...' : e.message.message;
-                            } else if (e.message.files?.length) {
-                                const file = e.message.files[0];
-                                previewElem.innerHTML = `<i class="${file.type}" title="${file.libelle}"></i>`;
-                            } else {
-                                previewElem.innerHTML = `<em>${noMessageTxt}</em>`;
-                            }
-                        }
-
-                        // **ترتيب كل المحادثات حسب آخر رسالة بعد التحديث**
-                        LatestConversations();
-
-                        // تشغيل صوت الإشعار
-                        if (audio) {
-                            audio.currentTime = 0;
-                            audio.play().catch(err => console.warn("🔇 لم يتم تشغيل الصوت:", err));
-                        }
-
-                    } else {
-                        console.log("🔍 Conversation not found in DOM for ID:", convId);
+                    // تشغيل الصوت
+                    if (audio) {
+                        audio.currentTime = 0;
+                        audio.play().catch(err => console.warn(err));
                     }
                 });
         });
     </script>
-
-
-
 
 @endsection

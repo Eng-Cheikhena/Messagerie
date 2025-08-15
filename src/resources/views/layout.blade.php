@@ -211,39 +211,203 @@
 
         $(document).on('click', '#loadMoreBtn', handleLoadMore);
     </script>
+    <script>
+        document.getElementById('toggle-dark-mode').addEventListener('click', function() {
+            document.body.classList.toggle('dark-mode');
+            localStorage.setItem('darkMode', document.body.classList.contains('dark-mode'));
+        });
+
+        // عند تحميل الصفحة
+        if (localStorage.getItem('darkMode') === 'true') {
+            document.body.classList.add('dark-mode');
+        }
+    </script>
+    <script>
+        //code of moment js
+        document.addEventListener('DOMContentLoaded', function() {
+            const localeToUse = (userLocale === 'ar' || userLocale === 'fr') ? userLocale : 'en';
+
+            moment.locale(localeToUse);
+
+            function updateTimes() {
+                document.querySelectorAll('.dynamic-time').forEach(el => {
+                    const timestamp = el.dataset.timestamp;
+                    if (timestamp) {
+                        el.textContent = moment(timestamp).fromNow();
+                    } else {
+                        el.textContent = '...';
+                    }
+                });
+            }
+
+            updateTimes();
+
+            setInterval(updateTimes, 60000);
+        });
+    </script>
+    <script>
+        //code of delete conversation
+        document.addEventListener('DOMContentLoaded', function() {
+            const forms = document.querySelectorAll('.delete-conversation-form');
+
+            forms.forEach(form => {
+                form.addEventListener('submit', function(e) {
+                    e.preventDefault();
+
+                    if (!confirm("{{ __('messenger::text.delete_conversation') }}")) return;
+
+                    const conversationId = form.dataset.id;
+                    const url = "{{ url('msg/conversation/delete') }}/" + conversationId;
+
+                    fetch(url, {
+                            method: 'DELETE',
+                            headers: {
+                                'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')
+                                    .value,
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                // حذف العنصر من الصفحة
+                                const conversationElement = form.closest(
+                                    '.conversation-item'
+                                ); // تأكد أن العنصر الأب يحتوي على class
+                                if (conversationElement) conversationElement.remove();
+
+                                alert(data.message);
+                            } else {
+                                alert(data.error || 'حدث خطأ أثناء الحذف');
+                            }
+                        })
+                        .catch(err => console.error(err));
+                });
+            });
+        });
+    </script>
+    <script>
+        //code of update conversation UI
+
+        function saveConversationOrder() {
+            const container = document.getElementById('conversationList');
+            if (!container) return;
+            const ids = Array.from(container.children).map(el => el.dataset.realId);
+            localStorage.setItem('conversationOrder', JSON.stringify(ids));
+        }
+
+        function loadConversationOrder() {
+            const order = localStorage.getItem('conversationOrder');
+            if (!order) return;
+
+            const orderArray = JSON.parse(order);
+            const container = document.getElementById('conversationList');
+            if (!container) return;
+
+            orderArray.forEach(id => {
+                const el = container.querySelector(`a[data-real-id="${id}"]`);
+                if (el) {
+                    container.appendChild(el);
+                }
+            });
+        }
+
+        function updateConversationUI({
+            conversationId,
+            message,
+            isIncoming = true
+        }) {
+            const convElement = document.querySelector(`a[data-real-id="${conversationId}"]`);
+            if (!convElement) return;
+
+            const previewElem = convElement.querySelector('.text-muted.small');
+            if (previewElem) {
+                if (message.message) {
+                    previewElem.textContent = message.message.length > 10 ? message.message.substring(0, 10) + '...' :
+                        message.message;
+                } else if (message.files?.length) {
+                    const file = message.files[0];
+                    previewElem.innerHTML = `<i class="${file.type}" title="${file.libelle}"></i>`;
+                } else {
+                    previewElem.innerHTML = `<em>لا توجد رسالة</em>`;
+                }
+            }
+
+            const timeElem = convElement.querySelector('small.text-muted.dynamic-time');
+            if (timeElem) {
+                const currentTime = new Date().toISOString(); // استخدام الوقت الحالي
+                timeElem.textContent = 'الآن';
+                timeElem.setAttribute('data-timestamp', currentTime);
+                timeElem.setAttribute('title', currentTime);
+
+                convElement.dataset.lastMessageDate = currentTime;
+            }
+
+            if (isIncoming) {
+                const badge = convElement.querySelector('.badge');
+                if (badge) {
+                    badge.textContent = (parseInt(badge.textContent) || 0) + 1;
+                } else {
+                    const span = document.createElement('span');
+                    span.className = 'badge bg-success rounded-pill align-self-center';
+                    span.textContent = '1';
+                    convElement.querySelector('.d-flex.justify-content-between')?.appendChild(span);
+                }
+            }
+
+            setTimeout(() => {
+                LatestConversations();
+            }, 100);
+        }
+
+        function LatestConversations() {
+            const container = document.getElementById('conversationList');
+            if (!container) return;
+
+            const items = Array.from(container.children);
+
+            items.sort((a, b) => {
+                const dateA = new Date(a.dataset.lastMessageDate || 0);
+                const dateB = new Date(b.dataset.lastMessageDate || 0);
+                return dateB - dateA; // ترتيب تنازلي (الأحدث أولاً)
+            });
+
+            items.forEach(item => container.appendChild(item));
+        }
+    </script>
 
 
 
-    @push('scripts')
-        <script>
-            //Code js of Users Modal
-            document.addEventListener('DOMContentLoaded', function() {
-                const defaultUserPhoto = "{{ asset('assets/images/dcs.jfif') }}";
-                const storageUrl = "{{ asset('storage') }}/";
+    < @push('scripts') <script>
+        //Code js of Users Modal
+        document.addEventListener('DOMContentLoaded', function() {
+            const defaultUserPhoto = "{{ asset('assets/images/dcs.jfif') }}";
+            const storageUrl = "{{ asset('storage') }}/";
 
-                let lastUserId = null;
-                let hasMoreUsers = true;
-                let loadedUsers = [];
+            let lastUserId = null;
+            let hasMoreUsers = true;
+            let loadedUsers = [];
 
-                const usersModal = document.getElementById('usersModal');
-                const usersList = document.getElementById('usersList');
-                const loadMoreButton = document.getElementById('loadMoreUsers');
-                const loadMoreWrapper = document.getElementById('loadMoreUsersWrapper');
-                const searchInput = document.getElementById('userSearchInput');
+            const usersModal = document.getElementById('usersModal');
+            const usersList = document.getElementById('usersList');
+            const loadMoreButton = document.getElementById('loadMoreUsers');
+            const loadMoreWrapper = document.getElementById('loadMoreUsersWrapper');
+            const searchInput = document.getElementById('userSearchInput');
 
-                const translations = {
-                    loading_users: @json(__('messenger::text.load_users')),
-                    failed_users: @json(__('messenger::text.failed_users')),
-                    no_users_found: @json(__('messenger::text.no_users_found')),
-                    load_more_users: @json(__('messenger::text.load_more_users')),
-                };
+            const translations = {
+                loading_users: @json(__('messenger::text.load_users')),
+                failed_users: @json(__('messenger::text.failed_users')),
+                no_users_found: @json(__('messenger::text.no_users_found')),
+                load_more_users: @json(__('messenger::text.load_more_users')),
+            };
 
-                function renderUser(user) {
-                    const photoUrl = user.profile_photo ?
-                        storageUrl + user.profile_photo :
-                        defaultUserPhoto;
+            function renderUser(user) {
+                const photoUrl = user.profile_photo ?
+                    storageUrl + user.profile_photo :
+                    defaultUserPhoto;
 
-                    return `
+                return `
                 <a href="/msg/conversation/start/${user.id}" class="list-group-item list-group-item-action d-flex align-items-center">
                     <img src="${photoUrl}" alt="${user.name}" class="rounded-circle me-3" style="width:40px; height:40px; object-fit:cover;">
                     <div>
@@ -252,110 +416,110 @@
                     </div>
                 </a>
             `;
+            }
+
+            function renderUserList(users) {
+                usersList.innerHTML = '';
+
+                if (users.length === 0) {
+                    usersList.innerHTML = `<p class="text-muted">${translations.no_users_found}</p>`;
+                    return;
                 }
 
-                function renderUserList(users) {
-                    usersList.innerHTML = '';
+                users.forEach(user => {
+                    usersList.innerHTML += renderUser(user);
+                });
+            }
 
-                    if (users.length === 0) {
-                        usersList.innerHTML = `<p class="text-muted">${translations.no_users_found}</p>`;
-                        return;
-                    }
+            function filterUsers(query) {
+                const filtered = loadedUsers.filter(user =>
+                    user.name.toLowerCase().includes(query) ||
+                    (user.phone && user.phone.toLowerCase().includes(query))
+                );
+                renderUserList(filtered);
+                loadMoreWrapper.classList.add('d-none');
+            }
 
-                    users.forEach(user => {
-                        usersList.innerHTML += renderUser(user);
+            function loadUsers(initial = false, search = '') {
+                if (!hasMoreUsers && !search) return;
+
+                if (initial) {
+                    lastUserId = null;
+                    loadedUsers = [];
+                    usersList.innerHTML = `<p>${translations.loading_users}</p>`;
+                }
+
+                loadMoreButton.disabled = true;
+                loadMoreButton.textContent = '...جارٍ التحميل';
+
+                const params = new URLSearchParams();
+                if (lastUserId && !search) {
+                    params.append('last_id', lastUserId);
+                }
+                if (search) {
+                    params.append('search', search);
+                }
+
+                fetch(`/msg/load-more-users?${params.toString()}`)
+                    .then(res => res.json())
+                    .then(data => {
+                        if (initial) {
+                            usersList.innerHTML = '';
+                        }
+
+                        if (search) {
+                            // البحث يعرض فقط النتائج
+                            renderUserList(data.users);
+                            loadMoreWrapper.classList.add('d-none');
+                        } else {
+                            // تحميل عادي
+                            data.users.forEach(user => {
+                                loadedUsers.push(user);
+                                usersList.innerHTML += renderUser(user);
+                            });
+                            if (data.users.length > 0) {
+                                lastUserId = data.users[data.users.length - 1].id;
+                            }
+                            hasMoreUsers = data.has_more;
+                            loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
+                        }
+                    })
+                    .catch(error => {
+                        usersList.innerHTML = `<p class="text-danger">${translations.failed_users}</p>`;
+                        console.error('خطأ:', error);
+                    })
+                    .finally(() => {
+                        loadMoreButton.disabled = false;
+                        loadMoreButton.textContent = translations.load_more_users;
                     });
-                }
-
-                function filterUsers(query) {
-                    const filtered = loadedUsers.filter(user =>
-                        user.name.toLowerCase().includes(query) ||
-                        (user.phone && user.phone.toLowerCase().includes(query))
-                    );
-                    renderUserList(filtered);
-                    loadMoreWrapper.classList.add('d-none');
-                }
-
-                function loadUsers(initial = false, search = '') {
-                    if (!hasMoreUsers && !search) return;
-
-                    if (initial) {
-                        lastUserId = null;
-                        loadedUsers = [];
-                        usersList.innerHTML = `<p>${translations.loading_users}</p>`;
-                    }
-
-                    loadMoreButton.disabled = true;
-                    loadMoreButton.textContent = '...جارٍ التحميل';
-
-                    const params = new URLSearchParams();
-                    if (lastUserId && !search) {
-                        params.append('last_id', lastUserId);
-                    }
-                    if (search) {
-                        params.append('search', search);
-                    }
-
-                    fetch(`/msg/load-more-users?${params.toString()}`)
-                        .then(res => res.json())
-                        .then(data => {
-                            if (initial) {
-                                usersList.innerHTML = '';
-                            }
-
-                            if (search) {
-                                // البحث يعرض فقط النتائج
-                                renderUserList(data.users);
-                                loadMoreWrapper.classList.add('d-none');
-                            } else {
-                                // تحميل عادي
-                                data.users.forEach(user => {
-                                    loadedUsers.push(user);
-                                    usersList.innerHTML += renderUser(user);
-                                });
-                                if (data.users.length > 0) {
-                                    lastUserId = data.users[data.users.length - 1].id;
-                                }
-                                hasMoreUsers = data.has_more;
-                                loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
-                            }
-                        })
-                        .catch(error => {
-                            usersList.innerHTML = `<p class="text-danger">${translations.failed_users}</p>`;
-                            console.error('خطأ:', error);
-                        })
-                        .finally(() => {
-                            loadMoreButton.disabled = false;
-                            loadMoreButton.textContent = translations.load_more_users;
-                        });
-                }
+            }
 
 
-                // عند فتح المودال
-                $('#openUserModal').on('click', function() {
-                    $('#usersModal').modal('show');
-                    searchInput.value = '';
-                    hasMoreUsers = true;
-                    loadUsers(true);
-                });
-
-                // عند الضغط على زر تحميل المزيد
-                loadMoreButton.addEventListener('click', function() {
-                    loadUsers();
-                });
-
-                searchInput.addEventListener('input', function() {
-                    const query = this.value.trim().toLowerCase();
-                    if (query === '') {
-                        renderUserList(loadedUsers);
-                        loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
-                    } else {
-                        loadUsers(true, query); // بحث من السيرفر
-                    }
-                });
-
+            // عند فتح المودال
+            $('#openUserModal').on('click', function() {
+                $('#usersModal').modal('show');
+                searchInput.value = '';
+                hasMoreUsers = true;
+                loadUsers(true);
             });
-        </script>
+
+            // عند الضغط على زر تحميل المزيد
+            loadMoreButton.addEventListener('click', function() {
+                loadUsers();
+            });
+
+            searchInput.addEventListener('input', function() {
+                const query = this.value.trim().toLowerCase();
+                if (query === '') {
+                    renderUserList(loadedUsers);
+                    loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
+                } else {
+                    loadUsers(true, query); // بحث من السيرفر
+                }
+            });
+
+        });
+    </script>
     @endpush
     @push('scripts')
         <script>

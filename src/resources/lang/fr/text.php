@@ -47,6 +47,8 @@ return [
     'no_message' => 'Aucun message',
     'now' => 'Maintenant',
     'no_conversations' => 'Aucune conversation trouvée.',
+    'delete_conversation' => 'Êtes-vous sûr de vouloir supprimer cette conversation ?',
+    'delete_conversation_success' => 'Conversation supprimée avec succès.',
 
 
 ];

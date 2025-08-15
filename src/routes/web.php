@@ -21,7 +21,5 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('msg/load-more-users', [ConversationController::class, 'loadMoreUsers'])->name('msg.load.more.users');
     Route::get('/msg/pending/{conversationId}', [MessageController::class, 'getPendingMessages']);
     Route::get('/msg/search-users', [MessageController::class, 'searchUsers'])->name('msg.search-users');
-
-
-
+    Route::delete('/msg/conversation/delete/{id}', [ConversationController::class, 'delete'])->name('msg.conversation.delete');
 });

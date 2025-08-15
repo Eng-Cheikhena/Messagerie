@@ -4,6 +4,7 @@
 @endsection
 
 @section('page-content')
+    <button id="toggle-dark-mode">🌙/☀️</button>
     <div class="container">
         @php
             $otherUser = Auth::id() === $conversation->sender_id ? $conversation->receiver : $conversation->sender;
@@ -12,7 +13,7 @@
             $photoUrl = $photo ? ($isExternal ? $photo : asset('storage/' . $photo)) : asset('assets/images/dcs.jfif');
         @endphp
 
-        <h3 class="mb-4">
+        <h3 class="mb-4 text-secondary pe-5">
             {{ trans('messenger::text.conversation_with', ['name' => $otherUser->name]) }}
         </h3>
 
@@ -410,8 +411,8 @@
         <div class="d-flex ${justifyClass} mb-3" id="msg-${msg.id}">
             <div class="${textAlignClass}">
                 ${!isMine ? `<div class="mb-1">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            </div>` : ''}
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    </div>` : ''}
 
                 ${msg.message ? `<div class="${bubbleClass}">${msg.message}</div>` : ''}
                 ${filesHtml}
@@ -674,16 +675,41 @@
                 contentType: false,
                 processData: false,
                 success: function(data) {
-                    $replyForm.trigger('reset');
-                    $('#messageInput').val('');
-                    $('#filePreview').empty();
-                    $('#audioPreviewContainer').addClass('d-none').find('audio').attr('src', '');
-                    $replyForm.removeData('voiceFile');
-                    $fileInput.val('');
-                    selectedFiles = [];
+                    try {
+                        // إعادة تعيين الحقول
+                        $replyForm.trigger('reset');
+                        $messageInput.val('');
+                        $('#filePreview').empty();
+                        $('#audioPreviewContainer').addClass('d-none').find('audio').attr('src', '');
+                        $replyForm.removeData('voiceFile');
+                        $fileInput.val('');
+                        selectedFiles = [];
 
-                    renderMessage(data);
-                    offset++;
+                        // عرض الرسالة في نافذة الدردشة
+                        renderMessage(data);
+                        offset++;
+
+                        // تحديث قائمة المحادثات مباشرة - مع تمرير البيانات الصحيحة
+                        if (typeof updateConversationUI === 'function') {
+                            updateConversationUI({
+                                conversationId: data.conversation_id,
+                                message: {
+                                    message: data.message?.message || '',
+                                    files: data.message?.files || [],
+                                    created_at: new Date().toISOString() // استخدام الوقت الحالي
+                                },
+                                isIncoming: false // رسالة مرسلة
+                            });
+                            saveConversationOrder();
+                        }
+                        // إضافة استدعاء مباشر لإعادة الترتيب كضمان إضافي
+                        setTimeout(() => {
+                            LatestConversations();
+                        }, 200);
+
+                    } catch (err) {
+                        console.error('Error handling sent message:', err);
+                    }
                 },
                 complete: function() {
                     $sendButton.prop('disabled', false);
@@ -692,24 +718,27 @@
                 error: function(xhr) {
                     let errorMessage = '{{ __('messenger::text.errorMessage') }}';
 
-                    if (xhr.status === 422) {
-                        if (xhr.responseJSON && xhr.responseJSON.errors) {
+                    try {
+                        if (xhr.status === 422 && xhr.responseJSON?.errors) {
                             errorMessage = '{{ __('messenger::text.data-error') }} ' +
                                 Object.values(xhr.responseJSON.errors).flat().join(', ');
-                        } else if (xhr.responseJSON && xhr.responseJSON.error) {
+                        } else if (xhr.status === 422 && xhr.responseJSON?.error) {
                             errorMessage = xhr.responseJSON.error;
+                        } else if (xhr.status === 403) {
+                            errorMessage = '{{ __('messenger::text.Unauthorized') }}';
+                        } else if (xhr.status === 404) {
+                            errorMessage = '{{ __('messenger::text.conversation_not_found') }}';
+                        } else if (xhr.status === 500) {
+                            errorMessage = '{{ __('messenger::text.server_error') }}';
                         }
-                    } else if (xhr.status === 403) {
-                        errorMessage = '{{ __('messenger::text.Unauthorized') }}';
-                    } else if (xhr.status === 404) {
-                        errorMessage = '{{ __('messenger::text.conversation_not_found') }}';
-                    } else if (xhr.status === 500) {
-                        errorMessage = '{{ __('messenger::text.server_error') }}';
+                    } catch (err) {
+                        console.error('Error parsing AJAX error response:', err);
                     }
 
                     alert(errorMessage);
                 }
             });
+
         });
     </script>
 

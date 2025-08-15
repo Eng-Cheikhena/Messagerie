@@ -209,6 +209,19 @@ class ConversationController extends Controller
                     ->where('to', $this->user->id)
                     ->where('seen', false)
                     ->count();
+                $lastMessage = $conv->lastMessage;
+                if ($lastMessage && $lastMessage->from === $this->user->id) {
+                    if ($lastMessage->seen) {
+                        $lastMessage->status_icon = 'la-check-double';
+                        $lastMessage->status_color = 'text-primary';
+                    } elseif ($lastMessage->delivered_at) {
+                        $lastMessage->status_icon = 'la-check-double';
+                        $lastMessage->status_color = 'text-secondary';
+                    } else {
+                        $lastMessage->status_icon = 'la-check';
+                        $lastMessage->status_color = 'text-muted';
+                    }
+                }
                 return $conv;
             });
 
@@ -222,6 +235,8 @@ class ConversationController extends Controller
             'conversations' => $conversations,
         ]);
     }
+
+
 
     public function loadMoreConversations(Request $request)
     {
@@ -380,8 +395,6 @@ class ConversationController extends Controller
         ]);
     }
 
-
-
     public function startConversation($userId)
     {
         $authUser = $this->user;
@@ -405,5 +418,30 @@ class ConversationController extends Controller
         }
 
         return redirect()->route('msg.conversation.get', Crypt::encrypt($conversation->id));
+    }
+
+    public function delete($cryptedId)
+    {
+        try {
+            $id = Crypt::decrypt($cryptedId);
+            $conversation = Conversation::findOrFail($id);
+
+            foreach ($conversation->messages as $message) {
+                $message->files()->delete();
+                $message->delete();
+            }
+
+            $conversation->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => __('messenger::text.delete_conversation_success')
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage()
+            ]);
+        }
     }
 }
