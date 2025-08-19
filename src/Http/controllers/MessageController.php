@@ -18,7 +18,6 @@ use Dcs\Messenger\Events\MessageSeenEvent;
 use Dcs\Messenger\Events\MessageUnseen;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Crypt;
-use Dcs\Messenger\Events\myMessages; // Ensure this is the correct namespace for your event
 
 class MessageController extends Controller
 {
@@ -142,7 +141,6 @@ class MessageController extends Controller
 
         broadcast(new NewMessageEvent($message));
         event(new MessageUnseen($conversation->id, $message->to, $message));
-        event(new myMessages($conversation->id, $message->from, $message));
 
         return response()->json([
             'id' => $message->id,

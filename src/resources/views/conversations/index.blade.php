@@ -339,20 +339,7 @@
             }
 
             LatestConversations();
-
-            fetch("{{ route('conversations.updateLast') }}", {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
-                },
-                body: JSON.stringify({
-                    conversationId: conversationId,
-                    lastMessageId: message.id
-                })
-            });
         }
-
 
         function moveConversationToTop(conversationId) {
             const list = document.getElementById('conversationList');
@@ -400,6 +387,19 @@
                     }
                 });
 
+            // ✅ تحديث الصفحة تلقائياً عند الرجوع إليها
+            window.addEventListener('pageshow', function(event) {
+                if (event.persisted) {
+                    window.location.reload();
+                }
+            });
+
+            // ✅ أو إعادة تحميل عند رجوع المستخدم للتاب بعد فتح محادثة
+            document.addEventListener("visibilitychange", function() {
+                if (document.visibilityState === "visible") {
+                    window.location.reload();
+                }
+            });
         });
     </script>
 

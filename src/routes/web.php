@@ -24,8 +24,6 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::delete('/msg/conversation/delete/{id}', [ConversationController::class, 'delete'])->name('msg.conversation.delete');
     Route::delete('msg/message/delete/{id}', [ConversationController::class, 'deleteMessage'])
     ->name('message.delete');
-    Route::post('/conversations/update-last', [ConversationController::class, 'updateLastMessage'])
-    ->name('conversations.updateLast');
 
 
 });

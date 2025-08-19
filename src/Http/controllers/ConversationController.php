@@ -236,16 +236,6 @@ class ConversationController extends Controller
         ]);
     }
 
-    public function updateLastMessage(Request $request)
-    {
-        $conv = Conversation::findOrFail($request->conversationId);
-        $conv->last_message_id = $request->lastMessageId;
-        $conv->touch();
-        $conv->save();
-        return response()->json(['success' => true]);
-    }
-
-
     public function loadMoreConversations(Request $request)
     {
         $lastDate = $request->input('last_created_at');
