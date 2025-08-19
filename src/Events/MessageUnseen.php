@@ -33,7 +33,7 @@ class MessageUnseen implements ShouldBroadcast
 
     public function broadcastOn()
     {
-        return new Channel('user.' . $this->toUserId);
+        return new Channel('user.receiver' . $this->toUserId);
     }
 
     public function broadcastAs()

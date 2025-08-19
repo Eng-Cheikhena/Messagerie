@@ -287,95 +287,11 @@
             });
         });
     </script>
-    <script>
-        //code of update conversation UI
 
-        function saveConversationOrder() {
-            const container = document.getElementById('conversationList');
-            if (!container) return;
-            const ids = Array.from(container.children).map(el => el.dataset.realId);
-            localStorage.setItem('conversationOrder', JSON.stringify(ids));
-        }
 
-        function loadConversationOrder() {
-            const order = localStorage.getItem('conversationOrder');
-            if (!order) return;
 
-            const orderArray = JSON.parse(order);
-            const container = document.getElementById('conversationList');
-            if (!container) return;
 
-            orderArray.forEach(id => {
-                const el = container.querySelector(`a[data-real-id="${id}"]`);
-                if (el) {
-                    container.appendChild(el);
-                }
-            });
-        }
 
-        function updateConversationUI({
-            conversationId,
-            message,
-            isIncoming = true
-        }) {
-            const convElement = document.querySelector(`a[data-real-id="${conversationId}"]`);
-            if (!convElement) return;
-
-            const previewElem = convElement.querySelector('.text-muted.small');
-            if (previewElem) {
-                if (message.message) {
-                    previewElem.textContent = message.message.length > 10 ? message.message.substring(0, 10) + '...' :
-                        message.message;
-                } else if (message.files?.length) {
-                    const file = message.files[0];
-                    previewElem.innerHTML = `<i class="${file.type}" title="${file.libelle}"></i>`;
-                } else {
-                    previewElem.innerHTML = `<em>لا توجد رسالة</em>`;
-                }
-            }
-
-            const timeElem = convElement.querySelector('small.text-muted.dynamic-time');
-            if (timeElem) {
-                const currentTime = new Date().toISOString(); // استخدام الوقت الحالي
-                timeElem.textContent = 'الآن';
-                timeElem.setAttribute('data-timestamp', currentTime);
-                timeElem.setAttribute('title', currentTime);
-
-                convElement.dataset.lastMessageDate = currentTime;
-            }
-
-            if (isIncoming) {
-                const badge = convElement.querySelector('.badge');
-                if (badge) {
-                    badge.textContent = (parseInt(badge.textContent) || 0) + 1;
-                } else {
-                    const span = document.createElement('span');
-                    span.className = 'badge bg-success rounded-pill align-self-center';
-                    span.textContent = '1';
-                    convElement.querySelector('.d-flex.justify-content-between')?.appendChild(span);
-                }
-            }
-
-            setTimeout(() => {
-                LatestConversations();
-            }, 100);
-        }
-
-        function LatestConversations() {
-            const container = document.getElementById('conversationList');
-            if (!container) return;
-
-            const items = Array.from(container.children);
-
-            items.sort((a, b) => {
-                const dateA = new Date(a.dataset.lastMessageDate || 0);
-                const dateB = new Date(b.dataset.lastMessageDate || 0);
-                return dateB - dateA; // ترتيب تنازلي (الأحدث أولاً)
-            });
-
-            items.forEach(item => container.appendChild(item));
-        }
-    </script>
 
 
 

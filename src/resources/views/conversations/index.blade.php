@@ -105,7 +105,7 @@
 
                     <a href="{{ route('msg.conversation.get', $crypted_conv_id) }}"
                         class="list-group-item list-group-item-action conversation-item" data-id="{{ $crypted_conv_id }}"
-                        data-real-id="{{ $conv->id }}"
+                        data-real-id="{{ $conv->id }}" data-last-message-id="{{ optional($lastMessage)->id ?? 0 }}"
                         data-last-message-date="{{ optional($lastMessage)->created_at }}"
                         data-name="{{ strtolower($otherUser->name ?? '') }}"
                         data-phone="{{ strtolower($otherUser->phone ?? '') }}" data-message="{{ $messageText }}"
@@ -293,29 +293,117 @@
     </script>
 
     <script>
-        /*code of  channel listen to unseenMessages*/
-        document.addEventListener('DOMContentLoaded', function() {
+        function updateConversationUI({
+            conversationId,
+            message,
+            isIncoming = true
+        }) {
+            const convElement = document.querySelector(`a[data-real-id="${conversationId}"]`);
+            if (!convElement) return;
+
+            const previewElem = convElement.querySelector('.text-muted.small');
+            if (previewElem) {
+                if (message.message) {
+                    previewElem.textContent = message.message.length > 10 ?
+                        message.message.substring(0, 10) + '...' :
+                        message.message;
+                } else if (message.files?.length) {
+                    const file = message.files[0];
+                    previewElem.innerHTML = `<i class="${file.type}" title="${file.libelle}"></i>`;
+                } else {
+                    previewElem.innerHTML = `<em>{{ __('messenger::text.no_message') }}</em>`;
+                }
+            }
+
+            const timeElem = convElement.querySelector('small.text-muted.dynamic-time');
+            if (timeElem) {
+                const now = new Date().toISOString();
+                timeElem.textContent = '{{ __('messenger::text.just_now') }}';
+                timeElem.setAttribute('data-timestamp', now);
+                timeElem.setAttribute('title', now);
+            }
+
+            convElement.dataset.lastMessageDate = new Date().toISOString();
+            convElement.dataset.lastMessageId = message.id || Date.now();
+
+            if (isIncoming) {
+                const badge = convElement.querySelector('.badge');
+                if (badge) {
+                    badge.textContent = (parseInt(badge.textContent) || 0) + 1;
+                } else {
+                    const span = document.createElement('span');
+                    span.className = 'badge bg-success rounded-pill align-self-center';
+                    span.textContent = '1';
+                    convElement.querySelector('.d-flex.justify-content-between')?.appendChild(span);
+                }
+            }
+
+            LatestConversations();
+
+            fetch("{{ route('conversations.updateLast') }}", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
+                },
+                body: JSON.stringify({
+                    conversationId: conversationId,
+                    lastMessageId: message.id
+                })
+            });
+        }
+
+
+        function moveConversationToTop(conversationId) {
+            const list = document.getElementById('conversationList');
+            if (!list) return;
+
+            const convItem = list.querySelector(`.conversation-item[data-real-id="${conversationId}"]`);
+            if (convItem) {
+                list.prepend(convItem); // تحريك المحادثة لأول القائمة
+            }
+        }
+
+
+        function LatestConversations() {
+            const container = document.getElementById('conversationList');
+            if (!container) return;
+
+            const items = Array.from(container.children);
+
+            items.sort((a, b) => {
+                const idA = parseInt(a.dataset.lastMessageId || 0);
+                const idB = parseInt(b.dataset.lastMessageId || 0);
+                return idB - idA;
+            });
+
+            items.forEach(item => container.appendChild(item));
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            LatestConversations();
+
             const userId = {{ auth()->id() }};
             const audio = document.getElementById('notificationSound');
 
-            window.Echo.channel('user.' + userId)
+            window.Echo.channel('user.receiver' + userId)
                 .listen('.unseen.message', (e) => {
                     if (!e.conversationId) return;
-
-                    // استدعاء الدالة الموحدة
                     updateConversationUI({
                         conversationId: e.conversationId,
                         message: e.message,
                         isIncoming: true
                     });
-
-                    // تشغيل الصوت
                     if (audio) {
                         audio.currentTime = 0;
                         audio.play().catch(err => console.warn(err));
                     }
                 });
+
         });
     </script>
+
+
+
 
 @endsection

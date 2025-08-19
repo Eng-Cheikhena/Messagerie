@@ -236,6 +236,14 @@ class ConversationController extends Controller
         ]);
     }
 
+    public function updateLastMessage(Request $request)
+    {
+        $conv = Conversation::findOrFail($request->conversationId);
+        $conv->last_message_id = $request->lastMessageId;
+        $conv->touch();
+        $conv->save();
+        return response()->json(['success' => true]);
+    }
 
 
     public function loadMoreConversations(Request $request)
@@ -436,6 +444,38 @@ class ConversationController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => __('messenger::text.delete_conversation_success')
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage()
+            ]);
+        }
+    }
+
+    public function deleteMessage($cryptedId)
+    {
+        try {
+            $id = Crypt::decrypt($cryptedId);
+            $message = MsgMessage::findOrFail($id);
+
+            if ($message->from !== $this->user->id) {
+                return response()->json([
+                    'success' => false,
+                    'error' => __('messenger::text.delete_not_allowed')
+                ], 403);
+            }
+
+            foreach ($message->files as $file) {
+                $file->delete();
+            }
+
+            $message->delete();
+
+            return response()->json([
+                'success' => true,
+                'id' => $id,
+                'message' => __('messenger::text.delete_message_success')
             ]);
         } catch (\Exception $e) {
             return response()->json([

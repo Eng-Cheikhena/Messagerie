@@ -155,6 +155,17 @@
                                         </div>
                                     @endif
 
+                                    @if ($isMine)
+                                        <form class="delete-message-form d-inline ms-2"
+                                            data-id="{{ Crypt::encrypt($msg->id) }}">
+                                            @csrf
+                                            <button type="submit" class="btn btn-sm btn-link text-danger p-0"
+                                                title="{{ __('messenger::text.delete_message') }}">
+                                                <i class="las la-trash-alt la-lg"></i>
+                                            </button>
+                                        </form>
+                                    @endif
+
                                 </div>
                             </div>
                         </div>
@@ -411,8 +422,8 @@
         <div class="d-flex ${justifyClass} mb-3" id="msg-${msg.id}">
             <div class="${textAlignClass}">
                 ${!isMine ? `<div class="mb-1">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    </div>` : ''}
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        <img src="/assets/images/dcs.jfif" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    </div>` : ''}
 
                 ${msg.message ? `<div class="${bubbleClass}">${msg.message}</div>` : ''}
                 ${filesHtml}
@@ -693,12 +704,8 @@
                         if (typeof updateConversationUI === 'function') {
                             updateConversationUI({
                                 conversationId: data.conversation_id,
-                                message: {
-                                    message: data.message?.message || '',
-                                    files: data.message?.files || [],
-                                    created_at: new Date().toISOString() // استخدام الوقت الحالي
-                                },
-                                isIncoming: false // رسالة مرسلة
+                                message: data.message,
+                                isIncoming: false
                             });
                             saveConversationOrder();
                         }
@@ -741,5 +748,49 @@
 
         });
     </script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const forms = document.querySelectorAll('.delete-message-form');
+
+            forms.forEach(form => {
+                form.addEventListener('submit', function(e) {
+                    e.preventDefault();
+
+                    if (!confirm("{{ __('messenger::text.delete_message') }}")) return;
+
+                    const messageId = form.dataset.id;
+                    const url = "{{ url('msg/message/delete') }}/" + messageId;
+
+                    fetch(url, {
+                            method: 'DELETE',
+                            headers: {
+                                'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')
+                                    .value,
+                                'Accept': 'application/json',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                const msgElement = document.getElementById("msg-" + data.id);
+                                if (msgElement) {
+                                    msgElement.style.transition = "opacity 0.3s ease";
+                                    msgElement.style.opacity = 0;
+                                    setTimeout(() => msgElement.remove(), 300);
+                                }
+
+                                alert(data.message);
+                            } else {
+                                alert(data.error || 'حدث خطأ أثناء حذف الرسالة');
+                            }
+                        })
+                        .catch(err => console.error(err));
+                });
+            });
+        });
+    </script>
+
+
 
 @endsection

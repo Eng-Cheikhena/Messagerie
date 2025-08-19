@@ -47,6 +47,7 @@ return [
     'no_conversations' => 'لا توجد محادثات.',
     'delete_conversation' => 'هل أنت متأكد أنك تريد حذف هذه المحادثة؟',
     'delete_conversation_success' => 'تم حذف المحادثة بنجاح.',
+    'just_now' => 'الآن',
 
 
 ];

@@ -18,6 +18,7 @@ use Dcs\Messenger\Events\MessageSeenEvent;
 use Dcs\Messenger\Events\MessageUnseen;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Crypt;
+use Dcs\Messenger\Events\myMessages; // Ensure this is the correct namespace for your event
 
 class MessageController extends Controller
 {
@@ -55,7 +56,6 @@ class MessageController extends Controller
 
         $selectedType = $request->input('selected_type');
 
-        // إذا لم يتم تحديد نوع، نحاول تعيين نوع افتراضي إذا كانت الرسالة نصية فقط
         if (!$selectedType) {
             if ($request->has('message') && !$request->hasFile('files')) {
                 $selectedType = 'document'; // افتراضي للنصوص
@@ -69,7 +69,6 @@ class MessageController extends Controller
             return response()->json(['error' => 'نوع الملف غير صالح.'], 422);
         }
 
-        // الميمات المسموحة لهذا النوع فقط
         $allowedMimes = collect(explode(',', $type->mimes))
             ->map(fn($mime) => trim($mime))
             ->unique()
@@ -143,6 +142,7 @@ class MessageController extends Controller
 
         broadcast(new NewMessageEvent($message));
         event(new MessageUnseen($conversation->id, $message->to, $message));
+        event(new myMessages($conversation->id, $message->from, $message));
 
         return response()->json([
             'id' => $message->id,
