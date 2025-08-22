@@ -11,53 +11,55 @@
     <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.15.0/dist/echo.iife.js"></script>
     <script src="/vendor/dcs/messenger/js/app.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/moment@2.29.4/moment.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/moment/locale/ar.js"></script> <!-- إذا كنت تريد اللغة العربية -->
+    <script src="https://cdn.jsdelivr.net/npm/moment/locale/ar.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/moment/locale/fr.js"></script>
     <script>
-        const userLocale = {!! json_encode(app()->getLocale()) !!}; // 'ar' أو 'fr' أو 'en' مثلاً
+        const userLocale = {!! json_encode(app()->getLocale()) !!};
     </script>
-
+    <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <script>
-        Pusher.logToConsole = true;
-
-        window.Echo.connector.pusher.connection.bind('state_change', function(states) {
-            console.log('🔄 Pusher connection state changed from', states.previous, 'to', states.current);
-        });
-
-        window.Echo.connector.pusher.connection.bind('error', function(err) {
-            console.error('❌ Pusher connection error:', err);
-        });
-
-        window.Echo.connector.pusher.connection.bind('connected', function() {
-            console.log('✅ Pusher connected successfully!');
-        });
-
-        window.Echo.connector.pusher.connection.bind('disconnected', function() {
-            console.log('🔌 Pusher disconnected');
-        });
-
+        // تأكد أن Echo تم تحميله من app.js
         console.log('📊 Echo loaded:', typeof window.Echo !== 'undefined');
-        console.log('📊 Pusher loaded:', typeof window.Pusher !== 'undefined');
+
+        if (window.Echo && window.Echo.connector) {
+            let connection = window.Echo.connector.connection;
+
+            // Events: connecting, connected, error, disconnected
+            connection.on('connecting', () => {
+                console.log('🔄 Reverb connecting...');
+            });
+
+            connection.on('connected', () => {
+                console.log('✅ Reverb connected successfully!');
+            });
+
+            connection.on('disconnected', () => {
+                console.log('🔌 Reverb disconnected');
+            });
+
+            connection.on('error', (err) => {
+                console.error('❌ Reverb connection error:', err);
+            });
+        } else {
+            console.error("⚠️ Echo/Reverb not initialized!");
+        }
     </script>
+
     <script>
         let isReceiverOnline = false;
         let message_attente = [];
 
         function handlePendingMessages() {
-
             message_attente.forEach(msg => {
-                console.log('Handling pending message:');
                 if ({{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
                     markMessageAsSeen(msg.id);
-                    console.log('Marked message as seen:', msg.id);
+                    console.log('👁️ Marked as seen:', msg.id);
                 } else {
                     markMessageAsDelivered(msg.id);
-                    console.log('Marked message as delivered:', msg.id);
+                    console.log('✅ Marked as delivered:', msg.id);
                 }
-
             });
-
             message_attente = [];
         }
 
@@ -73,65 +75,54 @@
             });
         }
 
-
+        // Presence channel
         window.Echo.join('chat.' + conversationId)
             .here((users) => {
                 isReceiverOnline = users.some(user => user.id === receiverId);
                 console.log('Receiver online:', isReceiverOnline);
-
             })
             .joining((user) => {
                 if (user.id === receiverId) {
                     isReceiverOnline = true;
-                    console.log('Receiver joined');
-                    handlePendingMessages()
-
+                    console.log('👤 Receiver joined');
+                    handlePendingMessages();
                 }
             })
             .leaving((user) => {
                 if (user.id === receiverId) {
                     isReceiverOnline = false;
-                    console.log('Receiver left');
+                    console.log('👤 Receiver left');
                 }
             });
 
+        // Private events
         window.Echo.private('chat.' + conversationId)
             .listen('.message.new', (e) => {
-                console.log('📩 New message :');
+                console.log('📩 New message:', e);
                 renderMessage(e);
                 offset++;
                 scrollToBottom();
-
-                const msg = e;
 
                 if (isReceiverOnline && {{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
-                    markMessageAsSeen(msg.id);
+                    markMessageAsSeen(e.id);
                 } else if (isReceiverOnline) {
-                    markMessageAsDelivered(msg.id);
+                    markMessageAsDelivered(e.id);
                 } else {
-                    message_attente.push(msg);
-                    console.log('Receiver offline, message added to pending:', msg.id);
+                    message_attente.push(e);
+                    console.log('Receiver offline, added to pending:', e.id);
                 }
-            });
-
-
-        window.Echo.private('chat.' + conversationId)
+            })
             .listen('.message.delivered', (e) => {
-                console.log('✅ Delivered message event received:', e.delivered_at);
+                console.log('✅ Delivered event:', e.delivered_at);
                 renderMessage(e);
-                offset++;
-                scrollToBottom();
-            });
-
-        window.Echo.private('chat.' + conversationId)
+            })
             .listen('.message.seen', (e) => {
-                console.log('👁️ Message seen event received:', e.seen);
-
+                console.log('👁️ Seen event:', e.seen);
                 renderMessage(e);
-                offset++;
-                scrollToBottom();
             });
     </script>
+
+
     <script>
         function formatDateTime(dateString) {
             const date = new Date(dateString);

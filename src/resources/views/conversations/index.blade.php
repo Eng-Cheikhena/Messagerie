@@ -17,7 +17,6 @@
             </button>
         </div>
 
-        <!-- زر دائري لإظهار قائمة المستخدمين -->
         <button class="btn btn-success rounded-circle position-fixed" id="openUserModal"
             title="{{ __('messenger::text.open_user_modal') }}"
             style="bottom: 30px; right: 30px; width: 60px; height: 60px; z-index: 1050; font-size: 24px;">
