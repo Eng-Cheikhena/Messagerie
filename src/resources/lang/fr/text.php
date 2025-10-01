@@ -50,6 +50,17 @@ return [
     'delete_conversation' => 'Êtes-vous sûr de vouloir supprimer cette conversation ?',
     'delete_conversation_success' => 'Conversation supprimée avec succès.',
     'just_now' => 'Maintenant',
+    'choisir_conversation' => 'clicker sur une conversation pour commencer à discuter',
+    'Contacts' => 'Contacts',
+    'About' => 'ABOUT',
+    'PERSONAL_INFORMATION' => 'PERSONAL INFORMATION',
+    'Actions' => 'Actions',
+    'Mute_Notifications' => 'Mute Notifications',
+    'Block_User' => 'Block User',
+    'No_information' => 'No information available.',
+    'loading_conversations' => 'Chargement...',
+    'loading_conversation' => 'Chargement du conversation...',
+
 
 
 ];

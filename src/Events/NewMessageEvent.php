@@ -8,6 +8,7 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 use Dcs\Messenger\Models\MsgMessage;
+use Illuminate\Support\Facades\Crypt;
 
 
 class NewMessageEvent implements ShouldBroadcast
@@ -42,6 +43,7 @@ class NewMessageEvent implements ShouldBroadcast
             'to' => $this->message->to,
             'seen' => $this->message->seen,
             'delivered_at' => $this->message->delivered_at ? $this->message->delivered_at->toDateTimeString() : null,
+            'cryptedId' => Crypt::encryptString($this->message->msg_conversation_id),
             'files' => $this->message->files->map(function ($file) {
                 return [
                     'file_name' => $file->file_name,

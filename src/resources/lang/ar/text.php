@@ -48,6 +48,16 @@ return [
     'delete_conversation' => 'هل أنت متأكد أنك تريد حذف هذه المحادثة؟',
     'delete_conversation_success' => 'تم حذف المحادثة بنجاح.',
     'just_now' => 'الآن',
+    'choisir_conversation' => 'انقر على محادثة لبدء الدردشة',
+    'Contacts' => ' المستخدمون',
+    'About' => 'حول',
+    'PERSONAL_INFORMATION' => 'معلومات شخصية',
+    'Actions' => 'إجراءات',
+    'Mute_Notifications' => 'كتم الإشعارات',
+    'Block_User' => 'حظر المستخدم',
+    'No_information' => 'لا توجد معلومات متاحة.',
+    'loading_conversations' => 'جاري التحميل...',
+    'loading_conversation' => 'جاري تحميل المحادثة...',
 
 
 ];

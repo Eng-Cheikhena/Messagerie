@@ -14,9 +14,10 @@ return new class extends Migration
         Schema::create('msg_conversations', function (Blueprint $table) {
             $table->id();
             $table->integer('sender_id');
-            $table->string('sender_type');
+            $table->string('sender_type');//make null
             $table->integer('receiver_id');
-            $table->string('receiver_type');
+            $table->string('receiver_type');//make null
+            
             $table->integer('sender_sys_user_id');
             $table->integer('receiver_sys_user_id');
             $table->timestamps();

@@ -18,26 +18,20 @@ class MessengerServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(__DIR__ . '/database/migrations');
         $this->loadTranslationsFrom(__DIR__ . '/resources/lang', 'messenger');
         $this->loadRoutesFrom(__DIR__ . '/routes/web.php');
+        $this->loadRoutesFrom(__DIR__ . '/routes/channels.php');
 
 
 
+        $this->publishes([
+            __DIR__ . '/public' => public_path('vendor/dcs/messenger'),
+        ], 'public');
 
-        // ... existing code ...
-
-        // Publish assets
-        // $this->publishes([
-        //     __DIR__ . '/public' => public_path('messenger'),
-        // ], 'messenger-assets');
 
         // Publish configuration files
         $this->publishes([
             __DIR__ . '/config/messenger.php' => config_path('messenger.php'),
         ], 'messenger-config');
 
-
-        $this->publishes([
-            __DIR__ . '/public' => public_path('vendor/dcs/messenger'),
-        ], 'public');
 
         // Register console commands
         if ($this->app->runningInConsole()) {
@@ -56,10 +50,8 @@ class MessengerServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        // Merge configuration files
-        // $this->mergeConfigFrom(
-        //     __DIR__ . '/config/messenger.php',
-        //     'dcs/messenger'
-        // );
+        $this->mergeConfigFrom(__DIR__ . '/config/messenger.php', 'dcs.messenger');
+
+
     }
 }

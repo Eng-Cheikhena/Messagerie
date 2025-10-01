@@ -1,7 +1,9 @@
 @extends (config('dcs.messenger.layout'))
 
 @section('module-css')
-    <link href="/vendor/dcs/messenger/assets/css/my_style.css" rel="stylesheet">
+    {{-- <link href="{{URl::assets(vendor/dcs/messenger/assets/css/my_style.css}}" rel="stylesheet"> --}}
+    <link href="{{ URL::asset('vendor/dcs/messenger/css/my_style.css') }}" rel="stylesheet">
+    {{-- <link href="{{ URL::asset('app-assets/pages/app-chat.css') }}" --}}
 @endsection
 
 
@@ -9,7 +11,9 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.15.0/dist/echo.iife.js"></script>
-    <script src="/vendor/dcs/messenger/js/app.js"></script>
+    {{-- <script src="/vendor/dcs/messenger/js/app.js"></script> --}}
+    <script src="{{ URL::asset('vendor/dcs/messenger/js/app.js') }}" rel="stylesheet"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/moment@2.29.4/moment.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/moment/locale/ar.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/moment/locale/fr.js"></script>
@@ -18,112 +22,9 @@
     </script>
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
-    <script>
-        // تأكد أن Echo تم تحميله من app.js
-        console.log('📊 Echo loaded:', typeof window.Echo !== 'undefined');
-
-        if (window.Echo && window.Echo.connector) {
-            let connection = window.Echo.connector.connection;
-
-            // Events: connecting, connected, error, disconnected
-            connection.on('connecting', () => {
-                console.log('🔄 Reverb connecting...');
-            });
-
-            connection.on('connected', () => {
-                console.log('✅ Reverb connected successfully!');
-            });
-
-            connection.on('disconnected', () => {
-                console.log('🔌 Reverb disconnected');
-            });
-
-            connection.on('error', (err) => {
-                console.error('❌ Reverb connection error:', err);
-            });
-        } else {
-            console.error("⚠️ Echo/Reverb not initialized!");
-        }
-    </script>
 
     <script>
-        let isReceiverOnline = false;
-        let message_attente = [];
-
-        function handlePendingMessages() {
-            message_attente.forEach(msg => {
-                if ({{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
-                    markMessageAsSeen(msg.id);
-                    console.log('👁️ Marked as seen:', msg.id);
-                } else {
-                    markMessageAsDelivered(msg.id);
-                    console.log('✅ Marked as delivered:', msg.id);
-                }
-            });
-            message_attente = [];
-        }
-
-        function markMessageAsDelivered(messageId) {
-            axios.post('/msg/mark-delivered', {
-                message_id: messageId
-            });
-        }
-
-        function markMessageAsSeen(messageId) {
-            axios.post('/msg/mark-seen', {
-                message_id: messageId
-            });
-        }
-
-        // Presence channel
-        window.Echo.join('chat.' + conversationId)
-            .here((users) => {
-                isReceiverOnline = users.some(user => user.id === receiverId);
-                console.log('Receiver online:', isReceiverOnline);
-            })
-            .joining((user) => {
-                if (user.id === receiverId) {
-                    isReceiverOnline = true;
-                    console.log('👤 Receiver joined');
-                    handlePendingMessages();
-                }
-            })
-            .leaving((user) => {
-                if (user.id === receiverId) {
-                    isReceiverOnline = false;
-                    console.log('👤 Receiver left');
-                }
-            });
-
-        // Private events
-        window.Echo.private('chat.' + conversationId)
-            .listen('.message.new', (e) => {
-                console.log('📩 New message:', e);
-                renderMessage(e);
-                offset++;
-                scrollToBottom();
-
-                if (isReceiverOnline && {{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}) {
-                    markMessageAsSeen(e.id);
-                } else if (isReceiverOnline) {
-                    markMessageAsDelivered(e.id);
-                } else {
-                    message_attente.push(e);
-                    console.log('Receiver offline, added to pending:', e.id);
-                }
-            })
-            .listen('.message.delivered', (e) => {
-                console.log('✅ Delivered event:', e.delivered_at);
-                renderMessage(e);
-            })
-            .listen('.message.seen', (e) => {
-                console.log('👁️ Seen event:', e.seen);
-                renderMessage(e);
-            });
-    </script>
-
-
-    <script>
+        //code of format date
         function formatDateTime(dateString) {
             const date = new Date(dateString);
             const options = {
@@ -135,82 +36,6 @@
             };
 
             return date.toLocaleString('en-US', options).replace(',', '');
-        }
-    </script>
-    <script>
-        //code loadmore messages
-        let isLoading = false;
-        let lastMessageId = null;
-
-        function handleLoadMore() {
-            if (isLoading) return;
-            isLoading = true;
-
-            // 🟢 تحديث آخر رسالة مرئية حقيقية
-            lastMessageId = $('#messagesContainer .message-bubble').first().closest('[id^="msg-"]').attr('id')?.replace(
-                'msg-', '');
-
-            $('#loadMoreBtn').text('{{ __('messenger::text.loadMessage') }}');
-
-            const chatBox = $('#chatBox');
-            const previousScrollTop = chatBox.scrollTop();
-
-            $.ajax({
-                url: `/msg/load-more/${conversationId}`,
-                method: 'GET',
-                data: {
-                    before_id: lastMessageId,
-                },
-                success: function(data) {
-                    if (data.length === 0) {
-                        $('#loadMoreWrapper').remove(); // لا مزيد من الرسائل
-                        return;
-                    }
-
-                    const frag = $(document.createDocumentFragment());
-                    data.forEach(msg => {
-                        const messageElement = renderMessage(msg, true);
-                        frag.append(messageElement);
-                    });
-
-                    // ✅ إخفاء الرسالة المحددة سابقًا وتنبيهها
-                    if (window.messageId) {
-                        const targetMsg = document.getElementById(`msg-${window.messageId}`);
-                        if (targetMsg) targetMsg.remove();
-
-                        const alertDiv = document.getElementById('loadBetweenMessagesAlert');
-                        if (alertDiv) alertDiv.remove();
-                    }
-
-                    $('#loadMoreWrapper').before(frag);
-
-                    requestAnimationFrame(() => {
-                        requestAnimationFrame(() => {
-                            chatBox.scrollTop(previousScrollTop);
-                            isLoading = false;
-                            $('#loadMoreBtn').text('{{ __('messenger::text.loadmore') }}');
-                            $('#loadMoreWrapper').prependTo('#messagesContainer');
-                        });
-                    });
-                },
-                error: function() {
-                    isLoading = false;
-                    $('#loadMoreBtn').text('{{ __('messenger::text.errorloadmore') }}');
-                }
-            });
-        }
-
-        $(document).on('click', '#loadMoreBtn', handleLoadMore);
-    </script>
-    <script>
-        document.getElementById('toggle-dark-mode').addEventListener('click', function() {
-            document.body.classList.toggle('dark-mode');
-            localStorage.setItem('darkMode', document.body.classList.contains('dark-mode'));
-        });
-
-        // عند تحميل الصفحة
-        if (localStorage.getItem('darkMode') === 'true') {
-            document.body.classList.add('dark-mode');
         }
     </script>
     <script>
@@ -236,256 +61,20 @@
             setInterval(updateTimes, 60000);
         });
     </script>
-    <script>
-        //code of delete conversation
-        document.addEventListener('DOMContentLoaded', function() {
-            const forms = document.querySelectorAll('.delete-conversation-form');
 
-            forms.forEach(form => {
-                form.addEventListener('submit', function(e) {
-                    e.preventDefault();
-
-                    if (!confirm("{{ __('messenger::text.delete_conversation') }}")) return;
-
-                    const conversationId = form.dataset.id;
-                    const url = "{{ url('msg/conversation/delete') }}/" + conversationId;
-
-                    fetch(url, {
-                            method: 'DELETE',
-                            headers: {
-                                'X-CSRF-TOKEN': form.querySelector('input[name="_token"]')
-                                    .value,
-                                'Accept': 'application/json',
-                                'X-Requested-With': 'XMLHttpRequest'
-                            }
-                        })
-                        .then(response => response.json())
-                        .then(data => {
-                            if (data.success) {
-                                // حذف العنصر من الصفحة
-                                const conversationElement = form.closest(
-                                    '.conversation-item'
-                                ); // تأكد أن العنصر الأب يحتوي على class
-                                if (conversationElement) conversationElement.remove();
-
-                                alert(data.message);
-                            } else {
-                                alert(data.error || 'حدث خطأ أثناء الحذف');
-                            }
-                        })
-                        .catch(err => console.error(err));
-                });
-            });
-        });
-    </script>
-
-
-
-
-
-
-
-
-    < @push('scripts') <script>
-        //Code js of Users Modal
-        document.addEventListener('DOMContentLoaded', function() {
-            const defaultUserPhoto = "{{ asset('assets/images/dcs.jfif') }}";
-            const storageUrl = "{{ asset('storage') }}/";
-
-            let lastUserId = null;
-            let hasMoreUsers = true;
-            let loadedUsers = [];
-
-            const usersModal = document.getElementById('usersModal');
-            const usersList = document.getElementById('usersList');
-            const loadMoreButton = document.getElementById('loadMoreUsers');
-            const loadMoreWrapper = document.getElementById('loadMoreUsersWrapper');
-            const searchInput = document.getElementById('userSearchInput');
-
-            const translations = {
-                loading_users: @json(__('messenger::text.load_users')),
-                failed_users: @json(__('messenger::text.failed_users')),
-                no_users_found: @json(__('messenger::text.no_users_found')),
-                load_more_users: @json(__('messenger::text.load_more_users')),
-            };
-
-            function renderUser(user) {
-                const photoUrl = user.profile_photo ?
-                    storageUrl + user.profile_photo :
-                    defaultUserPhoto;
-
-                return `
-                <a href="/msg/conversation/start/${user.id}" class="list-group-item list-group-item-action d-flex align-items-center">
-                    <img src="${photoUrl}" alt="${user.name}" class="rounded-circle me-3" style="width:40px; height:40px; object-fit:cover;">
-                    <div>
-                        <div><strong>${user.name}</strong></div>
-                        <div class="text-muted small">${user.phone ?? ''}</div>
-                    </div>
-                </a>
-            `;
-            }
-
-            function renderUserList(users) {
-                usersList.innerHTML = '';
-
-                if (users.length === 0) {
-                    usersList.innerHTML = `<p class="text-muted">${translations.no_users_found}</p>`;
-                    return;
-                }
-
-                users.forEach(user => {
-                    usersList.innerHTML += renderUser(user);
-                });
-            }
-
-            function filterUsers(query) {
-                const filtered = loadedUsers.filter(user =>
-                    user.name.toLowerCase().includes(query) ||
-                    (user.phone && user.phone.toLowerCase().includes(query))
-                );
-                renderUserList(filtered);
-                loadMoreWrapper.classList.add('d-none');
-            }
-
-            function loadUsers(initial = false, search = '') {
-                if (!hasMoreUsers && !search) return;
-
-                if (initial) {
-                    lastUserId = null;
-                    loadedUsers = [];
-                    usersList.innerHTML = `<p>${translations.loading_users}</p>`;
-                }
-
-                loadMoreButton.disabled = true;
-                loadMoreButton.textContent = '...جارٍ التحميل';
-
-                const params = new URLSearchParams();
-                if (lastUserId && !search) {
-                    params.append('last_id', lastUserId);
-                }
-                if (search) {
-                    params.append('search', search);
-                }
-
-                fetch(`/msg/load-more-users?${params.toString()}`)
-                    .then(res => res.json())
-                    .then(data => {
-                        if (initial) {
-                            usersList.innerHTML = '';
-                        }
-
-                        if (search) {
-                            // البحث يعرض فقط النتائج
-                            renderUserList(data.users);
-                            loadMoreWrapper.classList.add('d-none');
-                        } else {
-                            // تحميل عادي
-                            data.users.forEach(user => {
-                                loadedUsers.push(user);
-                                usersList.innerHTML += renderUser(user);
-                            });
-                            if (data.users.length > 0) {
-                                lastUserId = data.users[data.users.length - 1].id;
-                            }
-                            hasMoreUsers = data.has_more;
-                            loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
-                        }
-                    })
-                    .catch(error => {
-                        usersList.innerHTML = `<p class="text-danger">${translations.failed_users}</p>`;
-                        console.error('خطأ:', error);
-                    })
-                    .finally(() => {
-                        loadMoreButton.disabled = false;
-                        loadMoreButton.textContent = translations.load_more_users;
-                    });
-            }
-
-
-            // عند فتح المودال
-            $('#openUserModal').on('click', function() {
-                $('#usersModal').modal('show');
-                searchInput.value = '';
-                hasMoreUsers = true;
-                loadUsers(true);
-            });
-
-            // عند الضغط على زر تحميل المزيد
-            loadMoreButton.addEventListener('click', function() {
-                loadUsers();
-            });
-
-            searchInput.addEventListener('input', function() {
-                const query = this.value.trim().toLowerCase();
-                if (query === '') {
-                    renderUserList(loadedUsers);
-                    loadMoreWrapper.classList.toggle('d-none', !hasMoreUsers);
-                } else {
-                    loadUsers(true, query); // بحث من السيرفر
-                }
-            });
-
-        });
-    </script>
-    @endpush
     @push('scripts')
         <script>
-            //Code js of scroll to message
             window.translations = {
                 between_messages_alert: @json(__('messenger::text.between_messages_alert')),
-                view_messages: @json(__('messenger::text.view_messages'))
-            };
-            window.messageGapCount = {{ $gapCount ?? 0 }};
-            window.crypt_messageId = {{ $messageId ?? null }};
-
-            document.addEventListener('DOMContentLoaded', function() {
-                const params = new URLSearchParams(window.location.search);
-                const gapCount = window.messageGapCount || 0;
-                const crypt_messageId = window.crypt_messageId || null;
-
-                if (crypt_messageId) {
-                    const messageElement = document.getElementById(`msg-${crypt_messageId}`);
-
-                    if (messageElement) {
-                        // تمرير ناعم إلى الرسالة
-                        messageElement.scrollIntoView({
-                            behavior: 'smooth',
-                            block: 'center'
-                        });
-
-                        // تمييز بصري مؤقت
-                        messageElement.classList.add('bg-warning', 'rounded');
-
-                        // ✅ عرض التنبيه تحت الرسالة إذا كانت هناك فجوة
-                        if (gapCount > 0 && !document.getElementById('loadBetweenMessagesAlert')) {
-                            const alertDiv = document.createElement('div');
-                            alertDiv.id = 'loadBetweenMessagesAlert';
-                            alertDiv.className = 'alert alert-info text-center my-2';
-                            alertDiv.style.cursor = 'pointer';
-                            alertDiv.innerHTML = `
-    ${window.translations.between_messages_alert.replace(':count', `<strong>${gapCount}</strong>`)}
-
-`;
-                            messageElement.insertAdjacentElement('afterend', alertDiv);
-                        }
-
-                        setTimeout(() => {
-                            messageElement.classList.remove('bg-warning');
-                        }, 3000);
-                    }
-                }
-            });
-        </script>
-    @endpush
-    @push('scripts')
-        <script>
-            const storageUrl = "{{ asset('storage') }}/";
-            const defaultUserPhoto = "{{ asset('assets/images/dcs.jfif') }}";
-
-            const translations = {
+                view_messages: @json(__('messenger::text.view_messages')),
                 noResults: "{{ trans('messenger::text.no_matching_messages') }}",
                 searchError: "{{ trans('messenger::text.search_error') }}"
             };
+            window.crypt_messageId = {{ $messageId ?? 'null' }};
+            window.messageGapCount = {{ $gapCount ?? 0 }};
+
+            const storageUrl = "{{ asset('storage') }}/";
+            const defaultUserPhoto = "{{ asset('assets/images/dcs.jfif') }}";
 
             const searchInput = document.getElementById('conversationSearchInput');
             const clearBtn = document.getElementById('clearConversationSearch');
@@ -494,7 +83,64 @@
 
             let debounceTimeout = null;
 
-            // فلترة المحادثات محلياً
+            // ✅ دالة التمرير للرسالة مع gapCount
+            function scrollToMessage(messageId, gapCount = 0) {
+                console.log('Attempting to scroll to message:', messageId, 'with gapCount:', gapCount);
+
+                const messageElement = document.getElementById(`msg-${messageId}`);
+
+                if (messageElement) {
+                    messageElement.scrollIntoView({
+                        behavior: 'smooth',
+                        block: 'center'
+                    });
+
+                    messageElement.classList.add('bg-warning', 'rounded');
+
+                    // ✅ إزالة التنبيه القديم
+                    const oldAlert = document.getElementById('loadBetweenMessagesAlert');
+                    if (oldAlert) {
+                        oldAlert.remove();
+                    }
+
+                    // ✅ إضافة تنبيه gapCount إذا كان أكبر من 0
+                    if (gapCount > 0) {
+                        const alertDiv = document.createElement('div');
+                        alertDiv.id = 'loadBetweenMessagesAlert';
+                        alertDiv.className = 'alert alert-info text-center my-2';
+                        alertDiv.style.cursor = 'pointer';
+                        alertDiv.innerHTML = window.translations.between_messages_alert.replace(':count',
+                            `<strong>${gapCount}</strong>`);
+                        messageElement.insertAdjacentElement('afterend', alertDiv);
+
+                        console.log('Gap count alert added:', gapCount);
+                    }
+
+                    setTimeout(() => {
+                        messageElement.classList.remove('bg-warning');
+                    }, 3000);
+
+                    console.log('Successfully scrolled to message');
+                } else {
+                    console.warn(`Message element #msg-${messageId} not found in DOM`);
+                }
+            }
+
+            // ✅ عند تحميل الصفحة لأول مرة
+            document.addEventListener('DOMContentLoaded', function() {
+                const msgId = window.crypt_messageId || null;
+                const gapCount = window.messageGapCount || 0;
+
+                console.log('DOMContentLoaded - messageId:', msgId, 'gapCount:', gapCount);
+
+                if (msgId) {
+                    setTimeout(() => {
+                        scrollToMessage(msgId, gapCount);
+                    }, 200);
+                }
+            });
+
+            // ✅ فلترة المحادثات محلياً
             function filterLocalConversations(query) {
                 let found = false;
                 document.querySelectorAll('.conversation-item').forEach(item => {
@@ -511,7 +157,7 @@
                 return found;
             }
 
-            // عرض النتائج
+            // ✅ عرض نتائج البحث
             function renderResults(data, isMessageSearch = false) {
                 messageResultsList.innerHTML = '';
                 if (data.length > 0) {
@@ -537,31 +183,118 @@
                                 `<br><small class="text-muted">${item.lastMessage?.message || ''}</small>`;
                         }
 
-                        const link = isMessageSearch ?
-                            `/msg/conversation/${item.encrypted_conversation_id}?message_id=${item.encrypted_id}` :
-                            `/msg/conversation/${item.encrypted_id}`;
-
                         const html = `
-                    <a href="${link}" class="list-group-item list-group-item-action">
-                        <div class="d-flex align-items-center">
-                            <img src="${photoUrl}" alt="${otherUser.name}" class="rounded-circle me-3" style="width:40px; height:40px; object-fit:cover;">
-                            <div>
-                                <strong>${otherUser.name}</strong>
-                                ${info}
-                            </div>
-                        </div>
-                    </a>`;
+<a href="javascript:void(0)"
+   class="list-group-item list-group-item-action open-chat"
+   data-conversation="${isMessageSearch ? item.encrypted_conversation_id : item.encrypted_id}"
+   ${isMessageSearch ? `data-message="${item.encrypted_id}"` : ''}>
+   <div class="d-flex align-items-center">
+       <img src="${photoUrl}" alt="${otherUser.name}" class="rounded-circle me-3" style="width:40px; height:40px; object-fit:cover;">
+       <div>
+           <strong>${otherUser.name}</strong>
+           ${info}
+       </div>
+   </div>
+</a>`;
+
                         messageResultsList.innerHTML += html;
                     });
                 } else {
-                    messageResultsList.innerHTML = `<p class="text-muted p-2">${translations.noResults}</p>`;
+                    messageResultsList.innerHTML = `<p class="text-muted p-2">${window.translations.noResults}</p>`;
                 }
                 messageSearchResults.classList.remove('d-none');
             }
 
-            // البحث في المحادثات (من الباك‌اند)
+            // ✅ معالج واحد فقط للنقر على نتائج البحث (إزالة التكرار)
+            document.addEventListener('click', function(e) {
+                const target = e.target.closest('.open-chat');
+                if (target) {
+                    e.preventDefault();
+
+                    const convId = target.dataset.conversation;
+                    const msgId = target.dataset.message || null;
+
+                    console.log('Opening conversation:', convId, 'with message:', msgId);
+
+                    let url = `/msg/chat/${convId}`;
+                    if (msgId) url += `?message_id=${msgId}`;
+
+                    fetch(url, {
+                            headers: {
+                                'X-Requested-With': 'XMLHttpRequest'
+                            }
+                        })
+                        .then(res => res.text())
+                        .then(html => {
+                            document.getElementById('chatBox').innerHTML = html;
+                            messageSearchResults.classList.add('d-none');
+                            messageResultsList.innerHTML = '';
+
+                            // ✅ استخراج البيانات من HTML
+                            const tempDiv = document.createElement('div');
+                            tempDiv.innerHTML = html;
+
+                            const scripts = tempDiv.querySelectorAll('script');
+                            let extractedMessageId = null;
+                            let extractedGapCount = 0;
+
+                            scripts.forEach(script => {
+                                const scriptContent = script.textContent;
+
+                                // استخراج messageId
+                                const messageIdMatch = scriptContent.match(
+                                    /window\.crypt_messageId\s*=\s*(\d+|null)/);
+                                if (messageIdMatch && messageIdMatch[1] !== 'null') {
+                                    extractedMessageId = parseInt(messageIdMatch[1]);
+                                }
+
+                                // استخراج gapCount
+                                const gapCountMatch = scriptContent.match(
+                                    /window\.messageGapCount\s*=\s*(\d+)/);
+                                if (gapCountMatch) {
+                                    extractedGapCount = parseInt(gapCountMatch[1]);
+                                }
+                            });
+
+                            console.log('Extracted - messageId:', extractedMessageId, 'gapCount:',
+                                extractedGapCount);
+
+                            // ✅ تحديث المتغيرات العامة
+                            if (extractedMessageId !== null) {
+                                window.crypt_messageId = extractedMessageId;
+                            }
+                            if (extractedGapCount !== undefined) {
+                                window.messageGapCount = extractedGapCount;
+                            }
+
+                            // ✅ إعادة تنفيذ السكربتات
+                            const chatBoxScripts = document.getElementById('chatBox').querySelectorAll('script');
+                            chatBoxScripts.forEach(oldScript => {
+                                const newScript = document.createElement('script');
+                                if (oldScript.src) {
+                                    newScript.src = oldScript.src;
+                                    newScript.async = false;
+                                } else {
+                                    newScript.textContent = oldScript.textContent;
+                                }
+                                document.body.appendChild(newScript);
+                                oldScript.remove();
+                            });
+
+                            // ✅ الانتظار ثم التمرير
+                            setTimeout(() => {
+                                if (extractedMessageId) {
+                                    scrollToMessage(extractedMessageId, extractedGapCount);
+                                }
+                            }, 300);
+                        })
+                        .catch(err => console.error('Error loading conversation:', err));
+                }
+            });
+
+            // ✅ البحث في المحادثات
             function searchInConversations(query) {
-                fetch(`/msg/conversations?search=${encodeURIComponent(query)}`, {
+                fetch(`/msg/chat?search=${encodeURIComponent(query)}`, {
                         headers: {
                             'X-Requested-With': 'XMLHttpRequest'
                         }
@@ -575,23 +308,23 @@
                         }
                     })
                     .catch(() => {
-                        messageResultsList.innerHTML = `<p class="text-danger p-2">${translations.searchError}</p>`;
+                        messageResultsList.innerHTML = `<p class="text-danger p-2">${window.translations.searchError}</p>`;
                         messageSearchResults.classList.remove('d-none');
                     });
             }
 
-            // البحث العميق في الرسائل
+            // ✅ البحث في الرسائل
             function searchInMessages(query) {
                 fetch(`/msg/messages/search?q=${encodeURIComponent(query)}`)
                     .then(res => res.json())
                     .then(messages => renderResults(messages, true))
                     .catch(() => {
-                        messageResultsList.innerHTML = `<p class="text-danger p-2">${translations.searchError}</p>`;
+                        messageResultsList.innerHTML = `<p class="text-danger p-2">${window.translations.searchError}</p>`;
                         messageSearchResults.classList.remove('d-none');
                     });
             }
 
-            // مسح البحث
+            // ✅ مسح البحث
             function clearSearch() {
                 searchInput.value = '';
                 filterLocalConversations('');
@@ -600,7 +333,7 @@
                 clearBtn.classList.add('d-none');
             }
 
-            // مراقبة الكتابة في خانة البحث
+            // ✅ مراقبة حقل البحث
             searchInput.addEventListener('input', () => {
                 const query = searchInput.value.trim().toLowerCase();
                 const foundLocal = filterLocalConversations(query);

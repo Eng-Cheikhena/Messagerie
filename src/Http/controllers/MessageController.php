@@ -153,4 +153,21 @@ class MessageController extends Controller
             'delivered_at' => $message->delivered_at?->toDateTimeString(),
         ]);
     }
+
+    // public function markConversationAsSeen(Request $request)
+    // {
+    //     $conversationId = $request->conversation_id;
+    //     $userId = Auth::user();
+
+    //     MsgMessage::where('conversation_id', $conversationId)
+    //         ->where('receiver_id', $userId)
+    //         ->whereNull('seen') // فقط الرسائل غير المقروءة
+    //         ->update([
+    //             'seen' => true,
+    //             'delivered_at' => now(),
+    //             'updated_at' => now(),
+    //         ]);
+
+    //     return response()->json(['status' => 'success']);
+    // }
 }

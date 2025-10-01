@@ -68,6 +68,10 @@ class MessengerCommand extends Command
 
 
 
+                $this->info('Messenger package installed successfully.');
+
+
+
                 break;
 
             case 'update':
