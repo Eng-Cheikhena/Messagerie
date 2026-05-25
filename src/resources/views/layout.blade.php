@@ -1,9 +1,7 @@
 @extends (config('dcs.messenger.layout'))
 
 @section('module-css')
-    {{-- <link href="{{URl::assets(vendor/dcs/messenger/assets/css/my_style.css}}" rel="stylesheet"> --}}
     <link href="{{ URL::asset('vendor/dcs/messenger/css/my_style.css') }}" rel="stylesheet">
-    {{-- <link href="{{ URL::asset('app-assets/pages/app-chat.css') }}" --}}
 @endsection
 
 
@@ -11,7 +9,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://js.pusher.com/8.2.0/pusher.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/laravel-echo@1.15.0/dist/echo.iife.js"></script>
-    {{-- <script src="/vendor/dcs/messenger/js/app.js"></script> --}}
     <script src="{{ URL::asset('vendor/dcs/messenger/js/app.js') }}" rel="stylesheet"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/moment@2.29.4/moment.min.js"></script>

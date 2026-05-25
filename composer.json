@@ -11,7 +11,7 @@
     "authors": [
         {
             "name": "Cheikh",
-            "email": "cheikhessouvi@gmail.com",
+            "email": "medlemineelmostapha@dcs-sarl.com",
             "role": "Developer"
         }
     ],
@@ -25,7 +25,6 @@
             "Dcs\\Messenger\\": "src/"
         }
     },
-
     "autoload-dev": {
         "psr-4": {
             "Dcs\\Messenger\\Tests\\": "tests"

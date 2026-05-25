@@ -550,18 +550,15 @@
         use_seen: {{ config('dcs.messenger.use_seen') == 1 ? 'true' : 'false' }}
     };
 
-    // Helper: ارجاع الأحرف الأولى من الاسم
     function getInitials(name) {
         return name ? name.substring(0, 2).toUpperCase() : "??";
     }
 
-    // Helper: اختيار لون ثابت بناءً على ID
     function getColorById(id) {
         const colors = ['#FF5733', '#33C3FF', '#8E44AD', '#FFC300', '#28B463', '#FF33A8'];
         return colors[id % colors.length];
     }
 
-    // Helper: تكوين رابط الصورة (داخلي أو خارجي)
     function getPhotoUrl(photoPath) {
         if (!photoPath) return null;
         if (photoPath.startsWith("http://") || photoPath.startsWith("https://")) {
@@ -570,14 +567,12 @@
         return `/storage/${photoPath}`;
     }
 
-    // Helper: فورمات الوقت
     function formatDateTime(datetime) {
         const d = new Date(datetime);
         return d.toLocaleString();
     }
 
     function renderMessage(msg, prepend = false) {
-        // تحديث الحالة إذا الرسالة موجودة
         if ($(`#msg-${msg.id}`).length && !prepend) {
             const $status = $(`#msg-${msg.id} .message-status i`);
             if (msg.seen && config.use_seen) {
